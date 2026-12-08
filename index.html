@@ -249,6 +249,58 @@
       document.getElementById("close-preview-modal").onclick = () => { modalRoot.innerHTML = ""; };
     }
 
+    function openEditUserModal(userId) {
+      const u = state.users.find(x => x.id === userId);
+      if (!u) return;
+      const modalRoot = document.getElementById("modal-root");
+      modalRoot.innerHTML = `
+        <div class="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">
+          <form id="form-edit-user" class="glass rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+              <h3 class="font-bold text-sm text-amber-400">Editar Usuario (@${u.id})</h3>
+              <button type="button" id="close-edit-user" class="text-slate-400 hover:text-white text-xs font-bold">✕</button>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Nombre completo</label>
+              <input id="edit-u-name" type="text" value="${u.name.replace(/"/g, '&quot;')}" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Contraseña</label>
+              <input id="edit-u-pass" type="text" value="${(u.password || '123').replace(/"/g, '&quot;')}" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" id="cancel-edit-user" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">Cancelar</button>
+              <button type="submit" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Guardar Cambios</button>
+            </div>
+          </form>
+        </div>
+      `;
+      const closeModal = () => { modalRoot.innerHTML = ""; };
+      document.getElementById("close-edit-user").onclick = closeModal;
+      document.getElementById("cancel-edit-user").onclick = closeModal;
+      document.getElementById("form-edit-user").onsubmit = (e) => {
+        e.preventDefault();
+        const newName = document.getElementById("edit-u-name").value.trim();
+        const newPass = document.getElementById("edit-u-pass").value.trim();
+        if (!newName || !newPass) return;
+        const passChanged = newPass !== String(u.password);
+        const nameChanged = newName !== u.name;
+        u.name = newName;
+        u.password = newPass;
+        if (currentUser && currentUser.id === u.id) {
+          currentUser = { ...u };
+          sessionStorage.setItem("lg_current_user", JSON.stringify(currentUser));
+        }
+        const details = [];
+        if (nameChanged) details.push(`nombre a "${newName}"`);
+        if (passChanged) details.push("contraseña actualizada");
+        addLog("Usuarios", `Edición de usuario @${u.id}${details.length ? " (" + details.join(", ") + ")" : ""}`);
+        saveState();
+        closeModal();
+        render();
+      };
+    }
+
     function initFirebaseSync() {
       if (!window._fbOnValue || !window._fbRef) return;
       window._fbOnValue(window._fbRef, (snapshot) => {
@@ -815,6 +867,7 @@
                     <button data-check-fleet="${eq.id}" class="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">Actualizar Checklist / Horas</button>
                     <button data-toggle-fleet="${eq.id}" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs">Cambiar Estado</button>
                     <button data-rename-fleet="${eq.id}" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs">✏️ Editar Nombre</button>
+                    <button data-del-fleet="${eq.id}" class="px-3 py-1.5 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200 text-xs font-semibold">✕ Eliminar</button>
                   </div>
                 </div>
               `).join("")}
@@ -908,6 +961,19 @@
             const viejo = eq.unit;
             eq.unit = nuevo.trim();
             addLog("Flota", `Equipo renombrado de "${viejo}" a "${eq.unit}" (${eq.plate})`);
+            saveState();
+            render();
+          };
+        });
+
+        document.querySelectorAll("[data-del-fleet]").forEach(btn => {
+          btn.onclick = () => {
+            const idx = state.fleet.findIndex(x => x.id === btn.dataset.delFleet);
+            if (idx === -1) return;
+            const eq = state.fleet[idx];
+            if (!confirm(`¿Eliminar el vehículo/equipo "${eq.unit}" (Interno: ${eq.plate}) de la flota?`)) return;
+            state.fleet.splice(idx, 1);
+            addLog("Flota", `Baja/eliminación de equipo ${eq.unit} (${eq.plate})`);
             saveState();
             render();
           };
@@ -1079,12 +1145,15 @@
               </form>
               <div class="divide-y divide-slate-800">
                 ${state.users.map(u => `
-                  <div class="py-2.5 flex items-center justify-between text-xs">
+                  <div class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div>
                       <span class="font-bold text-white">${u.name}</span> <span class="text-slate-400">(@${u.id} · ${u.roleLabel})</span>
                       ${u.active === false ? '<span class="ml-2 px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px]">Deshabilitado</span>' : ''}
                     </div>
-                    ${u.id !== 'admin1' ? `<button data-toggle-user="${u.id}" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">${u.active === false ? 'Reactivar' : 'Dar de baja'}</button>` : ''}
+                    <div class="flex items-center gap-1.5">
+                      <button data-edit-user="${u.id}" class="px-2.5 py-1 rounded bg-sky-600/30 hover:bg-sky-600 text-sky-200 font-semibold">✏️ Editar</button>
+                      ${u.id !== 'admin1' ? `<button data-toggle-user="${u.id}" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">${u.active === false ? 'Reactivar' : 'Dar de baja'}</button>` : ''}
+                    </div>
                   </div>
                 `).join("")}
               </div>
@@ -1119,6 +1188,10 @@
           saveState();
           render();
         };
+
+        document.querySelectorAll("[data-edit-user]").forEach(btn => {
+          btn.onclick = () => openEditUserModal(btn.dataset.editUser);
+        });
 
         document.querySelectorAll("[data-toggle-user]").forEach(btn => {
           btn.onclick = () => {
