@@ -137,7 +137,7 @@
       state = normalizeState(state);
       localStorage.setItem("lg_servicios_state_v2", JSON.stringify(state));
       if (state.bgImage) {
-        document.getElementById("app-body").style.backgroundImage = url('${state.bgImage}');
+        document.getElementById("app-body").style.backgroundImage = `url('${state.bgImage}')`;
       } else {
         document.getElementById("app-body").style.backgroundImage = "";
       }
@@ -149,7 +149,7 @@
     function addLog(module, detail) {
       const now = new Date();
       const ts = now.toLocaleDateString("es-AR") + " " + now.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
-      const who = currentUser ? ${currentUser.name} (${currentUser.id}) : "Sistema";
+      const who = currentUser ? `${currentUser.name} (${currentUser.id})` : "Sistema";
       state.logs.unshift({ id: "LOG-" + Date.now(), ts, user: who, module, detail });
       if (state.logs.length > 300) state.logs.pop();
     }
@@ -196,14 +196,14 @@
       }
       currentUser = u;
       sessionStorage.setItem("lg_current_user", JSON.stringify(u));
-      addLog("Acceso", Inicio de sesión de ${u.name});
+      addLog("Acceso", `Inicio de sesión de ${u.name}`);
       saveState();
       render();
     }
 
     function logout() {
       if (currentUser) {
-        addLog("Acceso", Cierre de sesión de ${currentUser.name});
+        addLog("Acceso", `Cierre de sesión de ${currentUser.name}`);
         saveState();
       }
       currentUser = null;
@@ -215,7 +215,7 @@
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = respaldo_lg_servicios_${new Date().toISOString().slice(0,10)}.json;
+      a.download = `respaldo_lg_servicios_${new Date().toISOString().slice(0,10)}.json`;
       a.click();
     }
 
@@ -242,12 +242,12 @@
       state = normalizeState(state);
       const root = document.getElementById("app");
       if (state.bgImage) {
-        document.getElementById("app-body").style.backgroundImage = url('${state.bgImage}');
+        document.getElementById("app-body").style.backgroundImage = `url('${state.bgImage}')`;
       }
 
       const syncBadge = cloudConnected
-        ? <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>Nube Conectada · Tiempo Real</span>
-        : <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40"><span class="w-2 h-2 rounded-full bg-amber-400"></span>Modo Local / Verificando Nube</span>;
+        ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>Nube Conectada · Tiempo Real</span>`
+        : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40"><span class="w-2 h-2 rounded-full bg-amber-400"></span>Modo Local / Verificando Nube</span>`;
 
       if (!currentUser) {
         const activeUsers = state.users.filter(u => u && u.id && u.active !== false);
@@ -350,7 +350,7 @@
             <button data-tab="flota" class="px-3.5 py-2 rounded-lg text-xs font-semibold ${activeTab === 'flota' ? 'tab-active' : 'glass text-slate-300'}">Flota y Maquinaria</button>
             <button data-tab="epp" class="px-3.5 py-2 rounded-lg text-xs font-semibold ${activeTab === 'epp' ? 'tab-active' : 'glass text-slate-300'}">Seguridad / EPP</button>
             <button data-tab="trazabilidad" class="px-3.5 py-2 rounded-lg text-xs font-semibold ${activeTab === 'trazabilidad' ? 'tab-active' : 'glass text-slate-300'}">Trazabilidad (${state.logs.length})</button>
-            ${isAdmin ? <button data-tab="usuarios" class="px-3.5 py-2 rounded-lg text-xs font-semibold ${activeTab === 'usuarios' ? 'tab-active' : 'glass text-slate-300'}">Usuarios y Config</button> : ""}
+            ${isAdmin ? `<button data-tab="usuarios" class="px-3.5 py-2 rounded-lg text-xs font-semibold ${activeTab === 'usuarios' ? 'tab-active' : 'glass text-slate-300'}">Usuarios y Config</button>` : ""}
           </div>
 
           <div id="tab-content"></div>
@@ -382,14 +382,14 @@
               <div class="flex flex-wrap gap-2">
                 <select id="filter-panol" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
                   <option value="TODOS" ${selectedPanol === 'TODOS' ? 'selected' : ''}>Todos los Pañoles (7)</option>
-                  ${PANOLES.map(p => <option value="${p}" ${selectedPanol === p ? 'selected' : ''}>${p}</option>).join("")}
+                  ${PANOLES.map(p => `<option value="${p}" ${selectedPanol === p ? 'selected' : ''}>${p}</option>`).join("")}
                 </select>
                 <input id="search-inv" type="text" value="${searchTerm}" placeholder="Buscar artículo o código..." class="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />
               </div>
 
               <form id="form-add-item" class="grid grid-cols-1 sm:grid-cols-6 gap-2 pt-2 border-t border-slate-800">
                 <select id="new-item-panol" class="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
-                  ${PANOLES.map(p => <option value="${p}">${p}</option>).join("")}
+                  ${PANOLES.map(p => `<option value="${p}">${p}</option>`).join("")}
                 </select>
                 <input id="new-item-code" type="text" placeholder="Código" class="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />
                 <input id="new-item-name" type="text" placeholder="Descripción del repuesto/herramienta" class="sm:col-span-2 px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />
@@ -423,7 +423,7 @@
                       <td class="p-3 text-right space-x-1">
                         <button data-mov="in" data-id="${item.id}" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">+ Ingreso</button>
                         <button data-mov="out" data-id="${item.id}" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">- Egreso</button>
-                        ${isAdmin ? <button data-del-item="${item.id}" class="px-2 py-1 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200">✕</button> : ""}
+                        ${isAdmin ? `<button data-del-item="${item.id}" class="px-2 py-1 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200">✕</button>` : ""}
                       </td>
                     </tr>
                   `).join("")}
@@ -442,7 +442,7 @@
           const name = document.getElementById("new-item-name").value.trim();
           const stock = Number(document.getElementById("new-item-stock").value);
           state.inventory.unshift({ id: "ITM-" + Date.now(), panol, code, name, stock, minStock: 2, unit: "unid." });
-          addLog("Pañol", Alta de ítem [${code}] ${name} (${stock} unid.) en ${panol});
+          addLog("Pañol", `Alta de ítem [${code}] ${name} (${stock} unid.) en ${panol}`);
           saveState();
           render();
         };
@@ -451,7 +451,7 @@
             const item = state.inventory.find(x => x.id === btn.dataset.id);
             if (!item) return;
             const tipo = btn.dataset.mov === "in" ? "Ingreso" : "Egreso";
-            const qtyStr = prompt(Cantidad de ${tipo} para "${item.name}" (Stock actual: ${item.stock}):, "1");
+            const qtyStr = prompt(`Cantidad de ${tipo} para "${item.name}" (Stock actual: ${item.stock}):`, "1");
             const qty = Number(qtyStr);
             if (!qty || qty <= 0) return;
             const destino = prompt(btn.dataset.mov === "in" ? "Proveedor / Remito:" : "Equipo / Destino / Operario:", "Taller General") || "Sin especificar";
@@ -461,7 +461,7 @@
               if (Number(item.stock) < qty) { alert("Stock insuficiente."); return; }
               item.stock = Number(item.stock) - qty;
             }
-            addLog("Pañol", ${tipo} de ${qty} unid. de [${item.code}] ${item.name} (${item.panol}) · Ref: ${destino});
+            addLog("Pañol", `${tipo} de ${qty} unid. de [${item.code}] ${item.name} (${item.panol}) · Ref: ${destino}`);
             saveState();
             render();
           };
@@ -472,7 +472,7 @@
             const idx = state.inventory.findIndex(x => x.id === btn.dataset.delItem);
             if (idx > -1) {
               const removed = state.inventory.splice(idx, 1)[0];
-              addLog("Pañol", Eliminación de ítem [${removed.code}] ${removed.name});
+              addLog("Pañol", `Eliminación de ítem [${removed.code}] ${removed.name}`);
               saveState();
               render();
             }
@@ -516,7 +516,7 @@
           const plate = document.getElementById("fl-plate").value.trim();
           const hours = Number(document.getElementById("fl-hours").value);
           state.fleet.unshift({ id: "FLT-" + Date.now(), unit, plate, hours, status: "Operativo", lastCheck: new Date().toISOString().slice(0,10), notes: "Alta inicial" });
-          addLog("Flota", Alta de equipo ${unit} (${plate}) con ${hours} hs);
+          addLog("Flota", `Alta de equipo ${unit} (${plate}) con ${hours} hs`);
           saveState();
           render();
         };
@@ -524,13 +524,13 @@
           btn.onclick = () => {
             const eq = state.fleet.find(x => x.id === btn.dataset.checkFleet);
             if (!eq) return;
-            const hrs = prompt(Nuevo horómetro/km para ${eq.unit} (actual ${eq.hours}):, eq.hours);
+            const hrs = prompt(`Nuevo horómetro/km para ${eq.unit} (actual ${eq.hours}):`, eq.hours);
             if (hrs === null) return;
             const obs = prompt("Observación del checklist / mantenimiento:", eq.notes) || eq.notes;
             eq.hours = Number(hrs) || eq.hours;
             eq.notes = obs;
             eq.lastCheck = new Date().toISOString().slice(0,10);
-            addLog("Flota", Checklist en ${eq.unit} (${eq.plate}): ${eq.hours} hs · ${obs});
+            addLog("Flota", `Checklist en ${eq.unit} (${eq.plate}): ${eq.hours} hs · ${obs}`);
             saveState();
             render();
           };
@@ -540,7 +540,7 @@
             const eq = state.fleet.find(x => x.id === btn.dataset.toggleFleet);
             if (!eq) return;
             eq.status = eq.status === "Operativo" ? "En Mantenimiento" : "Operativo";
-            addLog("Flota", Cambio de estado en ${eq.unit} (${eq.plate}) a ${eq.status});
+            addLog("Flota", `Cambio de estado en ${eq.unit} (${eq.plate}) a ${eq.status}`);
             saveState();
             render();
           };
@@ -588,9 +588,9 @@
           const item = document.getElementById("epp-item").value.trim();
           const qty = Number(document.getElementById("epp-qty").value);
           const date = new Date().toISOString().slice(0,10);
-          const deliveredBy = ${currentUser.name} (${currentUser.id});
+          const deliveredBy = `${currentUser.name} (${currentUser.id})`;
           state.epp.unshift({ id: "EPP-" + Date.now(), worker, item, qty, date, deliveredBy });
-          addLog("EPP", Entrega de ${qty}x ${item} a ${worker});
+          addLog("EPP", `Entrega de ${qty}x ${item} a ${worker}`);
           saveState();
           render();
         };
@@ -637,7 +637,7 @@
                       <span class="font-bold text-white">${u.name}</span> <span class="text-slate-400">(@${u.id} · ${u.roleLabel})</span>
                       ${u.active === false ? '<span class="ml-2 px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px]">Deshabilitado</span>' : ''}
                     </div>
-                    ${u.id !== 'admin1' ? <button data-toggle-user="${u.id}" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">${u.active === false ? 'Reactivar' : 'Dar de baja'}</button> : ''}
+                    ${u.id !== 'admin1' ? `<button data-toggle-user="${u.id}" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">${u.active === false ? 'Reactivar' : 'Dar de baja'}</button>` : ''}
                   </div>
                 `).join("")}
               </div>
@@ -668,7 +668,7 @@
           const password = document.getElementById("u-pass").value.trim();
           if (state.users.some(x => x.id === id)) { alert("Ese ID de usuario ya existe."); return; }
           state.users.push({ id, name, role, roleLabel: role === "admin" ? "Administrador" : "Operador", password, active: true });
-          addLog("Usuarios", Alta de usuario ${name} (@${id}));
+          addLog("Usuarios", `Alta de usuario ${name} (@${id})`);
           saveState();
           render();
         };
@@ -677,7 +677,7 @@
             const u = state.users.find(x => x.id === btn.dataset.toggleUser);
             if (!u) return;
             u.active = u.active === false ? true : false;
-            addLog("Usuarios", ${u.active ? 'Reactivación' : 'Baja'} de usuario ${u.name} (@${u.id}));
+            addLog("Usuarios", `${u.active ? 'Reactivación' : 'Baja'} de usuario ${u.name} (@${u.id})`);
             saveState();
             render();
           };
