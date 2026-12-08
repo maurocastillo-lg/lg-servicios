@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LG Servicios - Gestion Integral de Panoles, Flota y EPP</title>
+  <title>LG Servicios - Gestión Integral de Pañoles, Flota y EPP</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script type="module">
@@ -45,14 +45,73 @@
 
   <script>
     const DEFAULT_PANOLES = [
-      "Panol 1 - Central",
-      "Panol 2 - Taller Mecanico",
-      "Panol 3 - Herramientas Especiales",
-      "Panol 4 - Lubricentro",
-      "Panol 5 - Hidraulica y Mangueras",
-      "Panol 6 - Electricidad y Electronica",
-      "Panol 7 - Obra / Campo"
+      "Pañol 1 - Central",
+      "Pañol 2 - Taller Mecánico",
+      "Pañol 3 - Herramientas Especiales",
+      "Pañol 4 - Lubricentro",
+      "Pañol 5 - Hidráulica y Mangueras",
+      "Pañol 6 - Electricidad y Electrónica",
+      "Pañol 7 - Obra / Campo"
     ];
+
+    const CHECKLIST_TEMPLATES = {
+      hilux2023: {
+        label: "Toyota Hilux (2023 en adelante)",
+        items: [
+          "Nivel de aceite motor (varilla / estado)",
+          "Nivel de refrigerante motor y depósito expansión",
+          "Nivel de líquido de frenos y embrague",
+          "Nivel de líquido lavaparabrisas",
+          "Estado de correas, mangueras y ausencia de pérdidas",
+          "Batería (bornes limpios, ajuste y tensión)",
+          "Neumáticos (presión, dibujo y estado lateral) + auxilio",
+          "Tuercas de rueda y estado de llantas",
+          "Luces bajas, altas, posición, giros, balizas y marcha atrás",
+          "Luces de freno, patente y faros antiniebla / trabajo",
+          "Escobillas limpiaparabrisas y sapito",
+          "Frenos de servicio y freno de estacionamiento",
+          "Dirección, amortiguación y tren delantero/trasero",
+          "Cinturones de seguridad, bocina, espejos y parabrisas",
+          "Cámara/sensores retroceso, tablero sin testigos de falla",
+          "Caja de carga, portón trasero, amarres y lona/cobertor",
+          "Documentación obligatoria, matafuego vigente, balizas y botiquín",
+          "Limpieza interior/exterior y orden de cabina"
+        ]
+      },
+      fiorino: {
+        label: "Fiat Fiorino",
+        items: [
+          "Nivel de aceite motor (varilla / estado)",
+          "Nivel de refrigerante motor y depósito expansión",
+          "Nivel de líquido de frenos",
+          "Nivel de líquido lavaparabrisas",
+          "Ausencia de pérdidas de aceite, agua o combustible",
+          "Batería (bornes y sujeción)",
+          "Neumáticos (presión de carga, dibujo y desgaste parejo) + auxilio",
+          "Luces delanteras, posición, giros, balizas y freno",
+          "Escobillas limpiaparabrisas y lavado de parabrisas",
+          "Frenos de servicio y freno de mano",
+          "Dirección y tren delantero",
+          "Puertas laterales corredizas y portones traseros (cierre/trabas)",
+          "Mampara divisoria / sujeción de carga en furgón",
+          "Cinturones de seguridad, espejos retrovisores y bocina",
+          "Tablero de instrumentos sin alertas de falla",
+          "Documentación obligatoria, matafuego vigente, balizas y botiquín",
+          "Limpieza de cabina y compartimento de carga"
+        ]
+      },
+      general: {
+        label: "Checklist General de Unidad",
+        items: [
+          "Niveles de fluidos (aceite, refrigerante, frenos)",
+          "Ausencia de pérdidas y estado general visible",
+          "Neumáticos, ruedas y presiones",
+          "Luces, alarmas sonoras/visuales y espejos",
+          "Frenos, mandos y controles en cabina",
+          "Elementos de seguridad, matafuego y documentación"
+        ]
+      }
+    };
 
     const DEFAULT_STATE = {
       panoles: [...DEFAULT_PANOLES],
@@ -62,27 +121,27 @@
       users: [
         { id: "admin1", name: "Mauro Castillo LG", role: "admin", roleLabel: "Administrador Principal", password: "123", active: true },
         { id: "admin2", name: "Administrador Secundario LG", role: "admin", roleLabel: "Administrador Secundario", password: "123", active: true },
-        { id: "operador1", name: "Juan Perez (Panolero)", role: "operador", roleLabel: "Operador Panol", password: "123", active: true },
-        { id: "operador2", name: "Carlos Gomez (Flota)", role: "operador", roleLabel: "Operador Flota", password: "123", active: true }
+        { id: "operador1", name: "Juan Pérez (Pañolero)", role: "operador", roleLabel: "Operador Pañol", password: "123", active: true },
+        { id: "operador2", name: "Carlos Gómez (Flota)", role: "operador", roleLabel: "Operador Flota", password: "123", active: true }
       ],
       inventory: [
-        { id: "ITM-001", panol: "Panol 1 - Central", panolIndex: 0, name: "Filtro de Aceite Motor 15W40", code: "FLT-1540", stock: 24, minStock: 6, unit: "unid.", image: "", pdf: null },
-        { id: "ITM-002", panol: "Panol 3 - Herramientas Especiales", panolIndex: 2, name: "Torquimetro 1/2'' 40-200 Nm", code: "TRQ-200", stock: 3, minStock: 2, unit: "unid.", image: "", pdf: null },
-        { id: "ITM-003", panol: "Panol 4 - Lubricentro", panolIndex: 3, name: "Aceite Hidraulico ISO VG 68 (Balde 20L)", code: "HID-6820", stock: 12, minStock: 4, unit: "baldes", image: "", pdf: null },
-        { id: "ITM-004", panol: "Panol 2 - Taller Mecanico", panolIndex: 1, name: "Juego Llaves Combinadas Milimetricas", code: "LLV-0832", stock: 5, minStock: 2, unit: "juegos", image: "", pdf: null },
-        { id: "ITM-005", panol: "Panol 5 - Hidraulica y Mangueras", panolIndex: 4, name: "Manguera Alta Presion 1/2'' R2", code: "MNG-R212", stock: 30, minStock: 10, unit: "mts", image: "", pdf: null }
+        { id: "ITM-001", panol: "Pañol 1 - Central", panolIndex: 0, name: "Filtro de Aceite Motor 15W40", code: "FLT-1540", location: "Estante A1", stock: 24, minStock: 6, unit: "unid.", image: "", pdf: null },
+        { id: "ITM-002", panol: "Pañol 3 - Herramientas Especiales", panolIndex: 2, name: "Torquímetro 1/2'' 40-200 Nm", code: "TRQ-200", location: "Tablero H2", stock: 3, minStock: 2, unit: "unid.", image: "", pdf: null },
+        { id: "ITM-003", panol: "Pañol 4 - Lubricentro", panolIndex: 3, name: "Aceite Hidráulico ISO VG 68 (Balde 20L)", code: "HID-6820", location: "Sector Lubricantes B1", stock: 12, minStock: 4, unit: "baldes", image: "", pdf: null },
+        { id: "ITM-004", panol: "Pañol 2 - Taller Mecánico", panolIndex: 1, name: "Juego Llaves Combinadas Milimétricas", code: "LLV-0832", location: "Carro Taller 1", stock: 5, minStock: 2, unit: "juegos", image: "", pdf: null },
+        { id: "ITM-005", panol: "Pañol 5 - Hidráulica y Mangueras", panolIndex: 4, name: "Manguera Alta Presión 1/2'' R2", code: "MNG-R212", location: "Rack Mangueras 3", stock: 30, minStock: 10, unit: "mts", image: "", pdf: null }
       ],
       fleet: [
-        { id: "FLT-01", unit: "Manipulador Merlo 120.10", plate: "EQ-101", hours: 3420, status: "Operativo", lastCheck: "2026-12-04", notes: "Niveles y neumaticos OK", photo: "", docs: [] },
-        { id: "FLT-02", unit: "Retroexcavadora John Deere 310P", plate: "EQ-102", hours: 5180, status: "Operativo", lastCheck: "2026-12-03", notes: "Engrase general realizado", photo: "", docs: [] },
-        { id: "FLT-03", unit: "Grua Tadano GT 600 EX", plate: "EQ-103", hours: 4890, status: "En Mantenimiento", lastCheck: "2026-12-04", notes: "Revision sistema hidraulico", photo: "", docs: [] }
+        { id: "FLT-01", unit: "Toyota Hilux 2024 4x4", plate: "AG-101-LG", checklistType: "hilux2023", checklistData: null, hours: 34200, status: "Operativo", lastCheck: "2026-12-04", notes: "Niveles y neumáticos OK", photo: "", docs: [] },
+        { id: "FLT-02", unit: "Fiat Fiorino Furón", plate: "AF-202-LG", checklistType: "fiorino", checklistData: null, hours: 51800, status: "Operativo", lastCheck: "2026-12-03", notes: "Engrase y revisión general OK", photo: "", docs: [] },
+        { id: "FLT-03", unit: "Grúa Tadano GT 600 EX", plate: "EQ-103", checklistType: "general", checklistData: null, hours: 4890, status: "En Mantenimiento", lastCheck: "2026-12-04", notes: "Revisión sistema hidráulico", photo: "", docs: [] }
       ],
       epp: [
-        { id: "EPP-01", worker: "Juan Perez", item: "Botines de Seguridad Punta Acero", qty: 1, date: "2026-12-01", deliveredBy: "Mauro Castillo LG (admin1)", doc: null },
-        { id: "EPP-02", worker: "Carlos Gomez", item: "Guantes Anticorte + Proteccion Auditiva", qty: 2, date: "2026-12-02", deliveredBy: "Mauro Castillo LG (admin1)", doc: null }
+        { id: "EPP-01", worker: "Juan Pérez", item: "Botines de Seguridad Punta Acero", qty: 1, date: "2026-12-01", deliveredBy: "Mauro Castillo LG (admin1)", doc: null },
+        { id: "EPP-02", worker: "Carlos Gómez", item: "Guantes Anticorte + Protección Auditiva", qty: 2, date: "2026-12-02", deliveredBy: "Mauro Castillo LG (admin1)", doc: null }
       ],
       logs: [
-        { id: "LOG-1", ts: "04/12/2026 08:30", user: "Mauro Castillo LG (admin1)", module: "Sistema", detail: "Inicializacion del sistema LG Servicios con sincronizacion Firebase" }
+        { id: "LOG-1", ts: "04/12/2026 08:30", user: "Mauro Castillo LG (admin1)", module: "Sistema", detail: "Inicialización del sistema LG Servicios con sincronización Firebase" }
       ],
       bgImage: "",
       logoImage: ""
@@ -100,6 +159,7 @@
       return String(str || "")
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\bpanol\b/g, "pañol")
         .replace(/\s+/g, " ")
         .trim()
         .toLowerCase();
@@ -134,6 +194,17 @@
       const num = Number(val || 0);
       if (!Number.isFinite(num)) return "0";
       return Number.isInteger(num) ? String(num) : String(Math.round(num * 100) / 100);
+    }
+
+    function escapeAttr(str) {
+      return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function detectChecklistTypeFromUnit(unitName) {
+      const u = normalizePanolKey(unitName);
+      if (u.includes("hilux") || u.includes("toyota")) return "hilux2023";
+      if (u.includes("fiorino") || u.includes("fiat")) return "fiorino";
+      return "general";
     }
 
     function normalizeUsers(rawUsers) {
@@ -195,6 +266,9 @@
           ...i,
           panol: canonicalPanol,
           panolIndex: typeof i.panolIndex === "number" && i.panolIndex >= 0 && i.panolIndex < 7 ? i.panolIndex : (foundIdx >= 0 ? foundIdx : 0),
+          code: String(i.code || "").trim(),
+          name: String(i.name || "").trim(),
+          location: typeof i.location === "string" ? i.location.trim() : "",
           stock: Number(i.stock || 0),
           minStock: Number(i.minStock || 2),
           image: typeof i.image === "string" ? i.image : "",
@@ -216,6 +290,8 @@
 
       const fleet = normalizeArray(base.fleet, DEFAULT_STATE.fleet, false).map(f => ({
         ...f,
+        checklistType: f.checklistType && CHECKLIST_TEMPLATES[f.checklistType] ? f.checklistType : detectChecklistTypeFromUnit(f.unit),
+        checklistData: f.checklistData && typeof f.checklistData === "object" ? f.checklistData : null,
         photo: typeof f.photo === "string" ? f.photo : "",
         docs: Array.isArray(f.docs) ? f.docs : (f.docs && typeof f.docs === "object" ? Object.values(f.docs) : [])
       }));
@@ -269,7 +345,7 @@
         };
         window._fbSet(window._fbRef, payload).catch(err => {
           console.error("Error guardando en Firebase:", err);
-          alert("Aviso: el archivo adjunto es muy pesado para la nube. Proba con una imagen mas liviana o PDF menor a 2 MB.");
+          alert("Aviso: el archivo adjunto es muy pesado para la nube. Probá con una imagen más liviana o PDF menor a 2 MB.");
         });
       }
     }
@@ -333,7 +409,7 @@
     function readFileAsDataURL(file) {
       return new Promise((resolve, reject) => {
         if (file.size > 3 * 1024 * 1024) {
-          alert("El archivo supera los 3 MB. Para sincronizar rapido en tiempo real, usa archivos de hasta 3 MB.");
+          alert("El archivo supera los 3 MB. Para sincronizar rápido en tiempo real, usá archivos de hasta 3 MB.");
         }
         const reader = new FileReader();
         reader.onload = (e) => resolve(e.target.result);
@@ -365,6 +441,204 @@
       document.getElementById("close-preview-modal").onclick = () => { modalRoot.innerHTML = ""; };
     }
 
+    function openEditItemModal(itemId) {
+      const item = state.inventory.find(x => x.id === itemId);
+      if (!item) return;
+      const modalRoot = document.getElementById("modal-root");
+      if (!modalRoot) return;
+      modalRoot.innerHTML =
+        '<div class="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">' +
+          '<form id="form-edit-item" class="glass rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">' +
+            '<div class="flex items-center justify-between border-b border-slate-800 pb-2">' +
+              '<h3 class="font-bold text-sm text-amber-400">Editar Artículo (' + item.panol + ')</h3>' +
+              '<button type="button" id="close-edit-item" class="text-slate-400 hover:text-white text-xs font-bold">X</button>' +
+            '</div>' +
+            '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+              '<div>' +
+                '<label class="block text-xs font-semibold text-slate-300 mb-1">Código</label>' +
+                '<input id="edit-itm-code" type="text" value="' + escapeAttr(item.code) + '" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white font-mono" required />' +
+              '</div>' +
+              '<div>' +
+                '<label class="block text-xs font-semibold text-slate-300 mb-1">Ubicación</label>' +
+                '<input id="edit-itm-loc" type="text" value="' + escapeAttr(item.location || "") + '" placeholder="Ej: Estante A2, Box 4..." class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />' +
+              '</div>' +
+            '</div>' +
+            '<div>' +
+              '<label class="block text-xs font-semibold text-slate-300 mb-1">Artículo / Descripción</label>' +
+              '<input id="edit-itm-name" type="text" value="' + escapeAttr(item.name) + '" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+            '</div>' +
+            '<div class="flex justify-end gap-2 pt-2">' +
+              '<button type="button" id="cancel-edit-item" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">Cancelar</button>' +
+              '<button type="submit" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Guardar Cambios</button>' +
+            '</div>' +
+          '</form>' +
+        '</div>';
+      const closeModal = () => { modalRoot.innerHTML = ""; };
+      document.getElementById("close-edit-item").onclick = closeModal;
+      document.getElementById("cancel-edit-item").onclick = closeModal;
+      document.getElementById("form-edit-item").onsubmit = (e) => {
+        e.preventDefault();
+        const newCode = document.getElementById("edit-itm-code").value.trim();
+        const newName = document.getElementById("edit-itm-name").value.trim();
+        const newLoc = document.getElementById("edit-itm-loc").value.trim();
+        if (!newCode || !newName) return;
+        const changes = [];
+        if (newCode !== item.code) changes.push('código "' + item.code + '" -> "' + newCode + '"');
+        if (newName !== item.name) changes.push('artículo "' + item.name + '" -> "' + newName + '"');
+        if (newLoc !== (item.location || "")) changes.push('ubicación -> "' + (newLoc || "Sin ubicación") + '"');
+        item.code = newCode;
+        item.name = newName;
+        item.location = newLoc;
+        addLog("Pañol", "Edición de item [" + item.code + "] en " + item.panol + (changes.length ? ": " + changes.join(", ") : ""));
+        saveState();
+        closeModal();
+        render();
+      };
+    }
+
+    function openVehicleChecklistModal(fleetId) {
+      const eq = state.fleet.find(x => x.id === fleetId);
+      if (!eq) return;
+      const modalRoot = document.getElementById("modal-root");
+      if (!modalRoot) return;
+
+      let currentType = eq.checklistType && CHECKLIST_TEMPLATES[eq.checklistType]
+        ? eq.checklistType
+        : detectChecklistTypeFromUnit(eq.unit);
+      const savedMap = (eq.checklistData && eq.checklistData.type === currentType && eq.checklistData.items)
+        ? eq.checklistData.items
+        : {};
+
+      const renderChecklistBody = (typeKey) => {
+        const tpl = CHECKLIST_TEMPLATES[typeKey] || CHECKLIST_TEMPLATES.general;
+        return tpl.items.map((label, idx) => {
+          const prev = savedMap[label] || { status: "OK", obs: "" };
+          return (
+            '<div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2">' +
+              '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">' +
+                '<div class="text-xs font-semibold text-slate-100">' + (idx + 1) + '. ' + escapeAttr(label) + '</div>' +
+                '<select data-chk-status="' + idx + '" data-chk-label="' + escapeAttr(label) + '" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-white shrink-0">' +
+                  '<option value="OK" ' + (prev.status === "OK" ? "selected" : "") + '>OK</option>' +
+                  '<option value="OBS" ' + (prev.status === "OBS" ? "selected" : "") + '>Observación</option>' +
+                  '<option value="FALLA" ' + (prev.status === "FALLA" ? "selected" : "") + '>Falla</option>' +
+                '</select>' +
+              '</div>' +
+              '<input type="text" data-chk-obs="' + idx + '" value="' + escapeAttr(prev.obs || "") + '" placeholder="Observación o detalle (opcional)..." class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200" />' +
+            '</div>'
+          );
+        }).join("");
+      };
+
+      modalRoot.innerHTML =
+        '<div class="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">' +
+          '<form id="form-vehicle-checklist" class="glass rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">' +
+            '<div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-2">' +
+              '<div>' +
+                '<h3 class="font-bold text-sm text-amber-400">Checklist Vehicular - ' + escapeAttr(eq.unit) + ' (' + escapeAttr(eq.plate) + ')</h3>' +
+                '<p class="text-[11px] text-slate-400">Completá el estado de cada punto antes de guardar</p>' +
+              '</div>' +
+              '<button type="button" id="close-chk-modal" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">Cerrar X</button>' +
+            '</div>' +
+            '<div class="p-5 overflow-y-auto space-y-4 flex-1">' +
+              '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' +
+                '<div>' +
+                  '<label class="block text-xs font-semibold text-slate-300 mb-1">Modelo / Planilla de Checklist</label>' +
+                  '<select id="chk-template-select" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white font-semibold">' +
+                    '<option value="hilux2023" ' + (currentType === "hilux2023" ? "selected" : "") + '>Toyota Hilux (2023 en adelante)</option>' +
+                    '<option value="fiorino" ' + (currentType === "fiorino" ? "selected" : "") + '>Fiat Fiorino</option>' +
+                    '<option value="general" ' + (currentType === "general" ? "selected" : "") + '>Checklist General</option>' +
+                  '</select>' +
+                '</div>' +
+                '<div>' +
+                  '<label class="block text-xs font-semibold text-slate-300 mb-1">Horómetro / Kilometraje</label>' +
+                  '<input id="chk-hours" type="number" value="' + escapeAttr(eq.hours) + '" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+                '</div>' +
+                '<div>' +
+                  '<label class="block text-xs font-semibold text-slate-300 mb-1">Estado del Vehículo</label>' +
+                  '<select id="chk-status-unit" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">' +
+                    '<option value="Operativo" ' + (eq.status === "Operativo" ? "selected" : "") + '>Operativo</option>' +
+                    '<option value="En Mantenimiento" ' + (eq.status === "En Mantenimiento" ? "selected" : "") + '>En Mantenimiento</option>' +
+                  '</select>' +
+                '</div>' +
+              '</div>' +
+              '<div id="chk-items-container" class="space-y-2">' + renderChecklistBody(currentType) + '</div>' +
+              '<div>' +
+                '<label class="block text-xs font-semibold text-slate-300 mb-1">Observación General del Control</label>' +
+                '<input id="chk-general-notes" type="text" value="' + escapeAttr(eq.notes || "") + '" placeholder="Resumen del estado del vehículo..." class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />' +
+              '</div>' +
+            '</div>' +
+            '<div class="px-5 py-3.5 border-t border-slate-800 flex justify-end gap-2 bg-slate-950/60">' +
+              '<button type="button" id="cancel-chk-modal" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">Cancelar</button>' +
+              '<button type="submit" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Guardar Checklist</button>' +
+            '</div>' +
+          '</form>' +
+        '</div>';
+
+      const closeModal = () => { modalRoot.innerHTML = ""; };
+      document.getElementById("close-chk-modal").onclick = closeModal;
+      document.getElementById("cancel-chk-modal").onclick = closeModal;
+      document.getElementById("chk-template-select").onchange = (e) => {
+        currentType = e.target.value;
+        document.getElementById("chk-items-container").innerHTML = renderChecklistBody(currentType);
+      };
+
+      document.getElementById("form-vehicle-checklist").onsubmit = (e) => {
+        e.preventDefault();
+        const tpl = CHECKLIST_TEMPLATES[currentType] || CHECKLIST_TEMPLATES.general;
+        const itemsObj = {};
+        let okCount = 0;
+        let obsCount = 0;
+        let failCount = 0;
+        const details = [];
+
+        tpl.items.forEach((label, idx) => {
+          const sel = document.querySelector('[data-chk-status="' + idx + '"]');
+          const inp = document.querySelector('[data-chk-obs="' + idx + '"]');
+          const st = sel ? sel.value : "OK";
+          const obs = inp ? inp.value.trim() : "";
+          itemsObj[label] = { status: st, obs };
+          if (st === "OK") okCount++;
+          else if (st === "OBS") {
+            obsCount++;
+            details.push(label + " [OBS" + (obs ? ": " + obs : "") + "]");
+          } else if (st === "FALLA") {
+            failCount++;
+            details.push(label + " [FALLA" + (obs ? ": " + obs : "") + "]");
+          }
+        });
+
+        const newHours = Number(document.getElementById("chk-hours").value);
+        const newUnitStatus = document.getElementById("chk-status-unit").value;
+        const generalNote = document.getElementById("chk-general-notes").value.trim();
+
+        eq.checklistType = currentType;
+        eq.checklistData = {
+          type: currentType,
+          templateLabel: tpl.label,
+          date: new Date().toISOString().slice(0, 10),
+          okCount,
+          obsCount,
+          failCount,
+          items: itemsObj
+        };
+        if (!isNaN(newHours)) eq.hours = newHours;
+        eq.status = newUnitStatus;
+        eq.lastCheck = new Date().toISOString().slice(0, 10);
+        const summaryTag = tpl.label + " (" + okCount + " OK, " + obsCount + " Obs, " + failCount + " Fallas)";
+        eq.notes = generalNote ? (generalNote + " | " + summaryTag) : summaryTag;
+
+        addLog(
+          "Flota",
+          "Checklist " + tpl.label + " en " + eq.unit + " (" + eq.plate + ", " + eq.hours + " km/hs): " +
+          okCount + " OK, " + obsCount + " Obs, " + failCount + " Fallas" +
+          (details.length ? " -> " + details.join("; ") : "")
+        );
+        saveState();
+        closeModal();
+        render();
+      };
+    }
+
     function openEditUserModal(userId) {
       const u = state.users.find(x => x.id === userId);
       if (!u) return;
@@ -379,11 +653,11 @@
             '</div>' +
             '<div>' +
               '<label class="block text-xs font-semibold text-slate-300 mb-1">Nombre completo</label>' +
-              '<input id="edit-u-name" type="text" value="' + u.name.replace(/"/g, "&quot;") + '" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+              '<input id="edit-u-name" type="text" value="' + escapeAttr(u.name) + '" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
             '</div>' +
             '<div>' +
-              '<label class="block text-xs font-semibold text-slate-300 mb-1">Contrasena</label>' +
-              '<input id="edit-u-pass" type="text" value="' + (u.password || "123").replace(/"/g, "&quot;") + '" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+              '<label class="block text-xs font-semibold text-slate-300 mb-1">Contraseña</label>' +
+              '<input id="edit-u-pass" type="text" value="' + escapeAttr(u.password || "123") + '" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
             '</div>' +
             '<div class="flex justify-end gap-2 pt-2">' +
               '<button type="button" id="cancel-edit-user" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">Cancelar</button>' +
@@ -409,8 +683,8 @@
         }
         const details = [];
         if (nameChanged) details.push('nombre a "' + newName + '"');
-        if (passChanged) details.push("contrasena actualizada");
-        addLog("Usuarios", "Edicion de usuario @" + u.id + (details.length ? " (" + details.join(", ") + ")" : ""));
+        if (passChanged) details.push("contraseña actualizada");
+        addLog("Usuarios", "Edición de usuario @" + u.id + (details.length ? " (" + details.join(", ") + ")" : ""));
         saveState();
         closeModal();
         render();
@@ -440,7 +714,7 @@
           render();
         }
       }, (err) => {
-        console.warn("Firebase sin conexion o reglas pendientes:", err);
+        console.warn("Firebase sin conexión o reglas pendientes:", err);
         cloudConnected = false;
         render();
       });
@@ -454,19 +728,19 @@
       const cleanPass = String(password || "");
       const u = state.users.find(x => x && x.id && String(x.id).trim().toLowerCase() === cleanUser && String(x.password) === cleanPass && x.active !== false);
       if (!u) {
-        alert("Usuario o contrasena incorrectos (o usuario deshabilitado).");
+        alert("Usuario o contraseña incorrectos (o usuario deshabilitado).");
         return;
       }
       currentUser = u;
       sessionStorage.setItem("lg_current_user", JSON.stringify(u));
-      addLog("Acceso", "Inicio de sesion de " + u.name);
+      addLog("Acceso", "Inicio de sesión de " + u.name);
       saveState();
       render();
     }
 
     function logout() {
       if (currentUser) {
-        addLog("Acceso", "Cierre de sesion de " + currentUser.name);
+        addLog("Acceso", "Cierre de sesión de " + currentUser.name);
         saveState();
       }
       currentUser = null;
@@ -490,12 +764,12 @@
         try {
           const data = JSON.parse(e.target.result);
           state = normalizeState(data);
-          addLog("Respaldo", "Restauracion de archivo de seguridad .json");
+          addLog("Respaldo", "Restauración de archivo de seguridad .json");
           saveState();
           render();
           alert("Respaldo restaurado y sincronizado correctamente.");
         } catch (err) {
-          alert("Archivo JSON invalido.");
+          alert("Archivo JSON inválido.");
         }
       };
       reader.readAsText(file);
@@ -506,7 +780,7 @@
       const file = fileInput.files[0];
       if (!file) return;
       if (typeof XLSX === "undefined") {
-        alert("No se pudo cargar el lector de Excel. Verifica tu conexion a internet.");
+        alert("No se pudo cargar el lector de Excel. Verificá tu conexión a internet.");
         fileInput.value = "";
         return;
       }
@@ -522,7 +796,7 @@
           const sheet = wb.Sheets[wb.SheetNames[0]];
           const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
           if (!rows.length) {
-            alert("La planilla esta vacia.");
+            alert("La planilla está vacía.");
             fileInput.value = "";
             return;
           }
@@ -538,6 +812,7 @@
             const name = String(findVal(["descrip", "art", "nombre", "item", "producto", "detalle", "herramienta", "repuesto"]) || "").trim();
             if (!name) return;
             const code = String(findVal(["cod", "sku", "id", "ref"]) || ("IMP-" + String(batchId).slice(-4) + "-" + (idx + 1))).trim();
+            const location = String(findVal(["ubic", "estant", "sector", "box", "pasillo", "posicion"]) || "").trim();
             const stockRaw = Number(String(findVal(["stock", "cant", "exist", "saldo", "unidades"])).replace(",", "."));
             const stock = isNaN(stockRaw) ? 0 : stockRaw;
             const minRaw = Number(String(findVal(["min", "alerta"])).replace(",", "."));
@@ -550,6 +825,7 @@
               panolIndex: targetIdx >= 0 ? targetIdx : 0,
               code,
               name,
+              location,
               stock,
               minStock,
               unit,
@@ -560,16 +836,16 @@
           });
           fileInput.value = "";
           if (added === 0) {
-            alert("No se encontraron filas con descripcion/articulo valido en el archivo.");
+            alert("No se encontraron filas con descripción/artículo válido en el archivo.");
             return;
           }
           state.inventory = [...importedItems, ...state.inventory];
           state.inventoryCleared = false;
           selectedPanol = targetPanol;
-          addLog("Panol", "Importacion Excel (" + file.name + "): " + added + " articulos cargados exclusivamente en " + targetPanol);
+          addLog("Pañol", "Importación Excel (" + file.name + "): " + added + " artículos cargados exclusivamente en " + targetPanol);
           saveState();
           render();
-          alert('Se importaron ' + added + ' articulos en "' + targetPanol + '".');
+          alert('Se importaron ' + added + ' artículos en "' + targetPanol + '".');
         } catch (err) {
           console.error(err);
           fileInput.value = "";
@@ -583,41 +859,41 @@
       const beforeCount = state.inventory.length;
       const itemsInPanol = state.inventory.filter(it => itemBelongsToPanol(it, panolName, state.panoles));
       if (itemsInPanol.length === 0) {
-        alert('El panol "' + panolName + '" ya esta vacio.');
+        alert('El "' + panolName + '" ya está vacío.');
         return;
       }
-      if (!confirm('Vas a vaciar por completo "' + panolName + '" (' + itemsInPanol.length + ' articulos).\n\nEsta accion borra los articulos cargados en ese panol. Deseas continuar?')) {
+      if (!confirm('Vas a vaciar por completo "' + panolName + '" (' + itemsInPanol.length + ' artículos).\n\nEsta acción borra los artículos cargados en ese pañol. ¿Deseás continuar?')) {
         return;
       }
       state.inventory = state.inventory.filter(it => !itemBelongsToPanol(it, panolName, state.panoles));
       if (state.inventory.length === 0) state.inventoryCleared = true;
       const removedCount = beforeCount - state.inventory.length;
-      addLog("Panol", 'Vaciado de panol "' + panolName + '" (' + removedCount + " articulos eliminados)");
+      addLog("Pañol", 'Vaciado de "' + panolName + '" (' + removedCount + " artículos eliminados)");
       saveState();
       render();
-      alert('Se vacio "' + panolName + '" (' + removedCount + " articulos eliminados).");
+      alert('Se vació "' + panolName + '" (' + removedCount + " artículos eliminados).");
     }
 
     function emptyAllPanoles() {
       if (state.inventory.length === 0) {
         state.inventoryCleared = true;
         saveState();
-        alert("Todos los panoles ya estan vacios.");
+        alert("Todos los pañoles ya están vacíos.");
         return;
       }
       const totalItems = state.inventory.length;
-      if (!confirm("ATENCION: Vas a vaciar TODOS los panoles (7 panoles, " + totalItems + " articulos en total).\n\nDeseas continuar?")) {
+      if (!confirm("ATENCIÓN: Vas a vaciar TODOS los pañoles (7 pañoles, " + totalItems + " artículos en total).\n\n¿Deseás continuar?")) {
         return;
       }
-      if (!confirm("Confirmacion final: se eliminaran todos los articulos de los 7 panoles. Seguro que queres vaciarlos?")) {
+      if (!confirm("Confirmación final: se eliminarán todos los artículos de los 7 pañoles. ¿Seguro que querés vaciarlos?")) {
         return;
       }
       state.inventory = [];
       state.inventoryCleared = true;
-      addLog("Panol", "Vaciado general de todos los panoles (" + totalItems + " articulos eliminados)");
+      addLog("Pañol", "Vaciado general de todos los pañoles (" + totalItems + " artículos eliminados)");
       saveState();
       render();
-      alert("Se vaciaron todos los panoles (" + totalItems + " articulos eliminados).");
+      alert("Se vaciaron todos los pañoles (" + totalItems + " artículos eliminados).");
     }
 
     function render() {
@@ -646,8 +922,8 @@
               '<div class="glass rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">' +
                 '<div class="text-center space-y-2">' +
                   loginLogoHtml +
-                  '<h1 class="text-xl font-bold text-white pt-1">LG SERVICIOS - GESTION OPERATIVA</h1>' +
-                  '<p class="text-xs text-slate-400">Panoles, Flota y EPP - Sincronizacion en Tiempo Real</p>' +
+                  '<h1 class="text-xl font-bold text-white pt-1">LG SERVICIOS - GESTIÓN OPERATIVA</h1>' +
+                  '<p class="text-xs text-slate-400">Pañoles, Flota y EPP - Sincronización en Tiempo Real</p>' +
                   '<div class="pt-1">' + syncBadge + '</div>' +
                 '</div>' +
                 '<form id="login-form" class="space-y-3">' +
@@ -656,13 +932,13 @@
                     '<input id="login-user" type="text" placeholder="Ej: admin1, admin2 o operador1" class="w-full px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-amber-400" required />' +
                   '</div>' +
                   '<div>' +
-                    '<label class="block text-xs font-semibold text-slate-300 mb-1">Contrasena</label>' +
-                    '<input id="login-pass" type="password" placeholder="Ingresa tu contrasena (por defecto: 123)" class="w-full px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-amber-400" required />' +
+                    '<label class="block text-xs font-semibold text-slate-300 mb-1">Contraseña</label>' +
+                    '<input id="login-pass" type="password" placeholder="Ingresá tu contraseña (por defecto: 123)" class="w-full px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-amber-400" required />' +
                   '</div>' +
                   '<button type="submit" class="w-full py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition">Ingresar al Sistema</button>' +
                 '</form>' +
                 '<div class="border-t border-slate-800 pt-3">' +
-                  '<p class="text-[11px] font-bold text-amber-400 uppercase mb-2">Acceso Rapido (Clic para completar)</p>' +
+                  '<p class="text-[11px] font-bold text-amber-400 uppercase mb-2">Acceso Rápido (Clic para completar)</p>' +
                   '<div class="space-y-1.5">' +
                     activeUsers.map(u =>
                       '<button type="button" data-fill-user="' + u.id + '" data-fill-pass="' + (u.password || "123") + '" class="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-left text-xs">' +
@@ -694,7 +970,7 @@
         const articlesCount = scopedItems.length;
         const lowStockCount = scopedItems.filter(i => Number(i.stock) <= Number(i.minStock)).length;
         const opFleet = state.fleet.filter(f => f.status === "Operativo").length;
-        const articlesLabel = selectedPanol === "TODOS" ? "Articulos (7 Panoles)" : ("Articulos - " + selectedPanol);
+        const articlesLabel = selectedPanol === "TODOS" ? "Artículos (7 Pañoles)" : ("Artículos - " + selectedPanol);
 
         root.innerHTML =
           '<header class="glass sticky top-0 z-20 px-4 py-3 border-b border-slate-800">' +
@@ -702,7 +978,7 @@
               '<div class="flex items-center gap-3">' +
                 headerLogoHtml +
                 '<div>' +
-                  '<div class="font-bold text-sm sm:text-base text-white">LG SERVICIOS - PANOLES & FLOTA</div>' +
+                  '<div class="font-bold text-sm sm:text-base text-white">LG SERVICIOS - PAÑOLES & FLOTA</div>' +
                   '<div class="flex flex-wrap items-center gap-2 mt-0.5">' + syncBadge + '</div>' +
                 '</div>' +
               '</div>' +
@@ -718,7 +994,7 @@
           '<main class="max-w-6xl mx-auto p-4 space-y-4">' +
             '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">' +
               '<div class="glass rounded-xl p-3">' +
-                '<div class="text-[11px] text-slate-400 uppercase font-semibold truncate" title="' + articlesLabel + '">' + articlesLabel + '</div>' +
+                '<div class="text-[11px] text-slate-400 uppercase font-semibold truncate" title="' + escapeAttr(articlesLabel) + '">' + escapeAttr(articlesLabel) + '</div>' +
                 '<div class="text-2xl font-black text-white mt-1">' + articlesCount + '</div>' +
               '</div>' +
               '<div class="glass rounded-xl p-3">' +
@@ -726,7 +1002,7 @@
                 '<div class="text-2xl font-black ' + (lowStockCount > 0 ? "text-rose-400" : "text-emerald-400") + ' mt-1">' + lowStockCount + '</div>' +
               '</div>' +
               '<div class="glass rounded-xl p-3">' +
-                '<div class="text-[11px] text-slate-400 uppercase font-semibold">' + state.fleetSectionTitle + ' - Operativa</div>' +
+                '<div class="text-[11px] text-slate-400 uppercase font-semibold">' + escapeAttr(state.fleetSectionTitle) + ' - Operativa</div>' +
                 '<div class="text-2xl font-black text-amber-400 mt-1">' + opFleet + ' / ' + state.fleet.length + '</div>' +
               '</div>' +
               '<div class="glass rounded-xl p-3">' +
@@ -735,8 +1011,8 @@
               '</div>' +
             '</div>' +
             '<div class="flex flex-wrap gap-2">' +
-              '<button data-tab="panoles" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "panoles" ? "tab-active" : "glass text-slate-300") + '">Panoles (7)</button>' +
-              '<button data-tab="flota" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "flota" ? "tab-active" : "glass text-slate-300") + '">' + state.fleetSectionTitle + '</button>' +
+              '<button data-tab="panoles" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "panoles" ? "tab-active" : "glass text-slate-300") + '">Pañoles (7)</button>' +
+              '<button data-tab="flota" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "flota" ? "tab-active" : "glass text-slate-300") + '">' + escapeAttr(state.fleetSectionTitle) + '</button>' +
               '<button data-tab="epp" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "epp" ? "tab-active" : "glass text-slate-300") + '">Seguridad / EPP</button>' +
               '<button data-tab="trazabilidad" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "trazabilidad" ? "tab-active" : "glass text-slate-300") + '">Trazabilidad (' + state.logs.length + ')</button>' +
               (isAdmin ? '<button data-tab="usuarios" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "usuarios" ? "tab-active" : "glass text-slate-300") + '">Usuarios y Config</button>' : '') +
@@ -752,7 +1028,7 @@
         renderTabContent();
       } catch (err) {
         console.error("Error en render():", err);
-        root.innerHTML = '<div class="p-6 text-rose-300 text-sm">Error al mostrar la interfaz: ' + err.message + '. Recarga con Ctrl + F5.</div>';
+        root.innerHTML = '<div class="p-6 text-rose-300 text-sm">Error al mostrar la interfaz: ' + err.message + '. Recargá con Ctrl + F5.</div>';
       }
     }
 
@@ -765,7 +1041,11 @@
         const panolCounts = state.panoles.map(p => state.inventory.filter(it => itemBelongsToPanol(it, p, state.panoles)).length);
         const filtered = state.inventory.filter(item => {
           const matchPanol = itemBelongsToPanol(item, selectedPanol, state.panoles);
-          const matchSearch = String(item.name || "").toLowerCase().includes(searchTerm.toLowerCase()) || String(item.code || "").toLowerCase().includes(searchTerm.toLowerCase());
+          const q = searchTerm.toLowerCase();
+          const matchSearch =
+            String(item.name || "").toLowerCase().includes(q) ||
+            String(item.code || "").toLowerCase().includes(q) ||
+            String(item.location || "").toLowerCase().includes(q);
           return matchPanol && matchSearch;
         });
 
@@ -776,7 +1056,7 @@
                 '<div class="flex flex-wrap items-center gap-2">' +
                   '<span class="text-xs font-bold text-amber-400 uppercase">Importar Stock desde Excel / CSV:</span>' +
                   '<select id="excel-target-panol" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">' +
-                    state.panoles.map((p, i) => '<option value="' + p + '" ' + (selectedPanol === p ? "selected" : "") + '>' + p + ' (' + panolCounts[i] + ')</option>').join("") +
+                    state.panoles.map((p, i) => '<option value="' + escapeAttr(p) + '" ' + (selectedPanol === p ? "selected" : "") + '>' + escapeAttr(p) + ' (' + panolCounts[i] + ')</option>').join("") +
                   '</select>' +
                   '<label class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">' +
                     'Cargar Archivo Excel (.xlsx / .csv)' +
@@ -784,23 +1064,24 @@
                   '</label>' +
                 '</div>' +
                 '<div class="flex flex-wrap items-center gap-2">' +
-                  '<button id="btn-rename-panol" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-semibold">Editar Nombre de Panol</button>' +
-                  '<button id="btn-empty-panol" class="px-3 py-1.5 rounded-lg bg-rose-600/25 hover:bg-rose-600 text-rose-200 border border-rose-500/40 text-xs font-bold">Vaciar Panol</button>' +
+                  '<button id="btn-rename-panol" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-semibold">Editar Nombre de Pañol</button>' +
+                  '<button id="btn-empty-panol" class="px-3 py-1.5 rounded-lg bg-rose-600/25 hover:bg-rose-600 text-rose-200 border border-rose-500/40 text-xs font-bold">Vaciar Pañol</button>' +
                 '</div>' +
               '</div>' +
               '<div class="flex flex-wrap gap-2">' +
                 '<select id="filter-panol" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">' +
-                  '<option value="TODOS" ' + (selectedPanol === "TODOS" ? "selected" : "") + '>Todos los Panoles (7) - ' + state.inventory.length + ' items</option>' +
-                  state.panoles.map((p, i) => '<option value="' + p + '" ' + (selectedPanol === p ? "selected" : "") + '>' + p + ' (' + panolCounts[i] + ' items)</option>').join("") +
+                  '<option value="TODOS" ' + (selectedPanol === "TODOS" ? "selected" : "") + '>Todos los Pañoles (7) - ' + state.inventory.length + ' items</option>' +
+                  state.panoles.map((p, i) => '<option value="' + escapeAttr(p) + '" ' + (selectedPanol === p ? "selected" : "") + '>' + escapeAttr(p) + ' (' + panolCounts[i] + ' items)</option>').join("") +
                 '</select>' +
-                '<input id="search-inv" type="text" value="' + searchTerm + '" placeholder="Buscar articulo o codigo..." class="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />' +
+                '<input id="search-inv" type="text" value="' + escapeAttr(searchTerm) + '" placeholder="Buscar artículo, código o ubicación..." class="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />' +
               '</div>' +
-              '<form id="form-add-item" class="grid grid-cols-1 sm:grid-cols-6 gap-2 pt-2 border-t border-slate-800">' +
+              '<form id="form-add-item" class="grid grid-cols-1 sm:grid-cols-7 gap-2 pt-2 border-t border-slate-800">' +
                 '<select id="new-item-panol" class="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">' +
-                  state.panoles.map(p => '<option value="' + p + '" ' + (selectedPanol === p ? "selected" : "") + '>' + p + '</option>').join("") +
+                  state.panoles.map(p => '<option value="' + escapeAttr(p) + '" ' + (selectedPanol === p ? "selected" : "") + '>' + escapeAttr(p) + '</option>').join("") +
                 '</select>' +
-                '<input id="new-item-code" type="text" placeholder="Codigo" class="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
-                '<input id="new-item-name" type="text" placeholder="Descripcion del repuesto/herramienta" class="sm:col-span-2 px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+                '<input id="new-item-code" type="text" placeholder="Código" class="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+                '<input id="new-item-name" type="text" placeholder="Descripción del repuesto/herramienta" class="sm:col-span-2 px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+                '<input id="new-item-loc" type="text" placeholder="Ubicación (opcional)" class="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />' +
                 '<input id="new-item-stock" type="number" step="any" min="0" placeholder="Stock inicial" class="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
                 '<button type="submit" class="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">+ Agregar Item</button>' +
               '</form>' +
@@ -809,13 +1090,14 @@
               '<table class="w-full text-left text-xs">' +
                 '<thead class="bg-slate-900/90 text-slate-400 uppercase border-b border-slate-800">' +
                   '<tr>' +
-                    '<th class="p-3">Foto</th>' +
-                    '<th class="p-3">Panol</th>' +
-                    '<th class="p-3">Codigo</th>' +
-                    '<th class="p-3">Articulo</th>' +
-                    '<th class="p-3">Ficha / PDF</th>' +
-                    '<th class="p-3">Stock</th>' +
-                    '<th class="p-3 text-right">Movimientos</th>' +
+                    '<th class="p-3">FOTO</th>' +
+                    '<th class="p-3">PAÑOL</th>' +
+                    '<th class="p-3">CÓDIGO</th>' +
+                    '<th class="p-3">ARTÍCULO</th>' +
+                    '<th class="p-3">UBICACIÓN</th>' +
+                    '<th class="p-3">FICHA / PDF</th>' +
+                    '<th class="p-3">STOCK</th>' +
+                    '<th class="p-3 text-right">MOVIMIENTOS</th>' +
                   '</tr>' +
                 '</thead>' +
                 '<tbody class="divide-y divide-slate-800/70">' +
@@ -831,9 +1113,15 @@
                           '</label>' +
                         '</div>' +
                       '</td>' +
-                      '<td class="p-3 text-slate-300">' + item.panol + '</td>' +
-                      '<td class="p-3 font-mono text-amber-400">' + item.code + '</td>' +
-                      '<td class="p-3 font-semibold text-white">' + item.name + '</td>' +
+                      '<td class="p-3 text-slate-300">' + escapeAttr(item.panol) + '</td>' +
+                      '<td class="p-3 font-mono text-amber-400">' + escapeAttr(item.code) + '</td>' +
+                      '<td class="p-3 font-semibold text-white">' + escapeAttr(item.name) + '</td>' +
+                      '<td class="p-3 text-slate-200">' +
+                        '<div class="flex items-center gap-1.5">' +
+                          '<span class="truncate max-w-[130px]" title="' + escapeAttr(item.location || "Sin ubicación") + '">' + escapeAttr(item.location || "Sin ubicación") + '</span>' +
+                          '<button data-edit-item="' + item.id + '" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-amber-500/20 text-amber-300 border border-slate-700 text-[10px] font-bold shrink-0" title="Editar código, artículo y ubicación">Editar</button>' +
+                        '</div>' +
+                      '</td>' +
                       '<td class="p-3">' +
                         '<div class="flex items-center gap-1.5">' +
                           (item.pdf
@@ -846,7 +1134,7 @@
                       '</td>' +
                       '<td class="p-3">' +
                         '<span class="px-2 py-0.5 rounded font-bold ' + (Number(item.stock) <= Number(item.minStock) ? "bg-rose-500/20 text-rose-300" : "bg-emerald-500/20 text-emerald-300") + '">' +
-                          formatStockNumber(item.stock) + ' ' + (item.unit || "unid.") +
+                          formatStockNumber(item.stock) + ' ' + escapeAttr(item.unit || "unid.") +
                         '</span>' +
                       '</td>' +
                       '<td class="p-3 text-right space-x-1 whitespace-nowrap">' +
@@ -855,7 +1143,7 @@
                         (isAdmin ? '<button data-del-item="' + item.id + '" class="px-2 py-1 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200">X</button>' : '') +
                       '</td>' +
                     '</tr>'
-                  ).join("") : '<tr><td colspan="7" class="p-6 text-center text-slate-400">No hay articulos cargados en este filtro/panol. Usa el formulario superior o importa un archivo Excel/CSV.</td></tr>') +
+                  ).join("") : '<tr><td colspan="8" class="p-6 text-center text-slate-400">No hay artículos cargados en este filtro/pañol. Usá el formulario superior o importá un archivo Excel/CSV.</td></tr>') +
                 '</tbody>' +
               '</table>' +
             '</div>' +
@@ -865,7 +1153,7 @@
 
         document.getElementById("btn-rename-panol").onclick = () => {
           const listText = state.panoles.map((p, i) => (i + 1) + ". " + p).join("\n");
-          const numStr = prompt("Que numero de Panol (1 al 7) queres renombrar?\n\n" + listText, "1");
+          const numStr = prompt("¿Qué número de Pañol (1 al 7) querés renombrar?\n\n" + listText, "1");
           const idx = Number(numStr) - 1;
           if (isNaN(idx) || idx < 0 || idx >= state.panoles.length) return;
           const oldName = state.panoles[idx];
@@ -880,7 +1168,7 @@
             }
           });
           if (normalizePanolKey(selectedPanol) === normalizePanolKey(oldName)) selectedPanol = cleanNew;
-          addLog("Panol", 'Renombrado de panol "' + oldName + '" a "' + cleanNew + '"');
+          addLog("Pañol", 'Renombrado de "' + oldName + '" a "' + cleanNew + '"');
           saveState();
           render();
         };
@@ -892,8 +1180,8 @@
           }
           const listText = state.panoles.map((p, i) => (i + 1) + ". " + p).join("\n");
           const choice = prompt(
-            'Tenes seleccionado "Todos los Panoles (7)".\n\n' +
-            'Escribi "TODOS" para vaciar los 7 panoles, o un numero del 1 al 7 para vaciar uno solo:\n\n' +
+            'Tenés seleccionado "Todos los Pañoles (7)".\n\n' +
+            'Escribí "TODOS" para vaciar los 7 pañoles, o un número del 1 al 7 para vaciar uno solo:\n\n' +
             listText,
             "1"
           );
@@ -905,7 +1193,7 @@
           }
           const idx = Number(choice.trim()) - 1;
           if (isNaN(idx) || idx < 0 || idx >= state.panoles.length) {
-            alert('Opcion invalida. Ingresa "TODOS" o un numero del 1 al 7.');
+            alert('Opción inválida. Ingresá "TODOS" o un número del 1 al 7.');
             return;
           }
           emptyPanolByName(state.panoles[idx]);
@@ -914,16 +1202,33 @@
         document.getElementById("filter-panol").onchange = (e) => { selectedPanol = e.target.value; render(); };
         document.getElementById("search-inv").oninput = (e) => { searchTerm = e.target.value; renderTabContent(); };
 
+        document.querySelectorAll("[data-edit-item]").forEach(btn => {
+          btn.onclick = () => openEditItemModal(btn.dataset.editItem);
+        });
+
         document.getElementById("form-add-item").onsubmit = (e) => {
           e.preventDefault();
           const panol = document.getElementById("new-item-panol").value;
           const panolIndex = resolvePanolIndex(panol, state.panoles);
           const code = document.getElementById("new-item-code").value.trim();
           const name = document.getElementById("new-item-name").value.trim();
+          const location = document.getElementById("new-item-loc").value.trim();
           const stock = Number(String(document.getElementById("new-item-stock").value).replace(",", "."));
-          state.inventory.unshift({ id: "ITM-" + Date.now(), panol, panolIndex: panolIndex >= 0 ? panolIndex : 0, code, name, stock: isNaN(stock) ? 0 : stock, minStock: 2, unit: "unid.", image: "", pdf: null });
+          state.inventory.unshift({
+            id: "ITM-" + Date.now(),
+            panol,
+            panolIndex: panolIndex >= 0 ? panolIndex : 0,
+            code,
+            name,
+            location,
+            stock: isNaN(stock) ? 0 : stock,
+            minStock: 2,
+            unit: "unid.",
+            image: "",
+            pdf: null
+          });
           state.inventoryCleared = false;
-          addLog("Panol", "Alta de item [" + code + "] " + name + " (" + stock + " unid.) en " + panol);
+          addLog("Pañol", "Alta de item [" + code + "] " + name + (location ? " (Ub: " + location + ")" : "") + " (" + stock + " unid.) en " + panol);
           saveState();
           render();
         };
@@ -935,7 +1240,7 @@
             const item = state.inventory.find(x => x.id === inp.dataset.uploadItemImg);
             if (!item) return;
             item.image = await compressImageFile(file);
-            addLog("Panol", "Foto cargada en articulo [" + item.code + "] " + item.name);
+            addLog("Pañol", "Foto cargada en artículo [" + item.code + "] " + item.name);
             saveState();
             render();
           };
@@ -956,7 +1261,7 @@
             if (!item) return;
             const dataUrl = await readFileAsDataURL(file);
             item.pdf = { name: file.name, dataUrl };
-            addLog("Panol", 'PDF "' + file.name + '" adjuntado en [' + item.code + "] " + item.name);
+            addLog("Pañol", 'PDF "' + file.name + '" adjuntado en [' + item.code + "] " + item.name);
             saveState();
             render();
           };
@@ -984,7 +1289,7 @@
               if (Number(item.stock) < qty) { alert("Stock insuficiente."); return; }
               item.stock = Number(item.stock) - qty;
             }
-            addLog("Panol", tipo + " de " + qty + " unid. de [" + item.code + "] " + item.name + " (" + item.panol + ") - Ref: " + destino);
+            addLog("Pañol", tipo + " de " + qty + " unid. de [" + item.code + "] " + item.name + " (" + item.panol + ") - Ref: " + destino);
             saveState();
             render();
           };
@@ -992,12 +1297,12 @@
 
         document.querySelectorAll("[data-del-item]").forEach(btn => {
           btn.onclick = () => {
-            if (!confirm("Eliminar este articulo del inventario?")) return;
+            if (!confirm("¿Eliminar este artículo del inventario?")) return;
             const idx = state.inventory.findIndex(x => x.id === btn.dataset.delItem);
             if (idx > -1) {
               const removed = state.inventory.splice(idx, 1)[0];
               if (state.inventory.length === 0) state.inventoryCleared = true;
-              addLog("Panol", "Eliminacion de item [" + removed.code + "] " + removed.name);
+              addLog("Pañol", "Eliminación de item [" + removed.code + "] " + removed.name);
               saveState();
               render();
             }
@@ -1010,74 +1315,94 @@
           '<div class="space-y-4">' +
             '<div class="glass rounded-xl p-4 flex flex-wrap items-center justify-between gap-2">' +
               '<div>' +
-                '<h2 class="text-base font-bold text-white">' + state.fleetSectionTitle + '</h2>' +
-                '<p class="text-xs text-slate-400">Gestion de unidades, fotos de equipos y documentacion digital (imagenes y PDF)</p>' +
+                '<h2 class="text-base font-bold text-white">' + escapeAttr(state.fleetSectionTitle) + '</h2>' +
+                '<p class="text-xs text-slate-400">Gestión de unidades, checklists (Toyota Hilux 2023+ y Fiat Fiorino), fotos y documentación</p>' +
               '</div>' +
-              '<button id="btn-rename-fleet-title" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-semibold">Cambiar Nombre de Seccion</button>' +
+              '<button id="btn-rename-fleet-title" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-semibold">Cambiar Nombre de Sección</button>' +
             '</div>' +
-            '<form id="form-add-fleet" class="glass rounded-xl p-4 grid grid-cols-1 sm:grid-cols-5 gap-2">' +
-              '<input id="fl-unit" type="text" placeholder="Equipo (Ej: Grua Zoomlion ZMC85)" class="sm:col-span-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+            '<form id="form-add-fleet" class="glass rounded-xl p-4 grid grid-cols-1 sm:grid-cols-6 gap-2">' +
+              '<input id="fl-unit" type="text" placeholder="Equipo (Ej: Toyota Hilux 2024 o Fiat Fiorino)" class="sm:col-span-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
               '<input id="fl-plate" type="text" placeholder="Interno / Dominio" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
-              '<input id="fl-hours" type="number" placeholder="Horometro / Km" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+              '<select id="fl-chk-type" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">' +
+                '<option value="hilux2023">Checklist Hilux 2023+</option>' +
+                '<option value="fiorino">Checklist Fiat Fiorino</option>' +
+                '<option value="general">Checklist General</option>' +
+              '</select>' +
+              '<input id="fl-hours" type="number" placeholder="Horómetro / Km" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
               '<button type="submit" class="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">+ Registrar Equipo</button>' +
             '</form>' +
             '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' +
-              state.fleet.map(eq =>
-                '<div class="glass rounded-xl p-4 space-y-3">' +
-                  '<div class="flex items-start gap-3">' +
-                    '<div class="shrink-0">' +
-                      (eq.photo
-                        ? '<img src="' + eq.photo + '" data-view-fleet-photo="' + eq.id + '" class="w-20 h-20 rounded-xl object-cover border border-slate-700 cursor-pointer" title="Clic para ampliar foto" />'
-                        : '<div class="w-20 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[11px] text-slate-500 text-center p-1">Sin foto equipo</div>') +
-                      '<label class="mt-1.5 block text-center px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px] font-semibold">' +
-                        'Subir Foto<input type="file" accept="image/*" data-upload-fleet-photo="' + eq.id + '" class="hidden" />' +
-                      '</label>' +
-                    '</div>' +
-                    '<div class="flex-1 min-w-0 space-y-1">' +
-                      '<div class="flex items-start justify-between gap-2">' +
-                        '<div class="font-bold text-sm text-white truncate">' + eq.unit + '</div>' +
-                        '<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold ' + (eq.status === "Operativo" ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300") + '">' + eq.status + '</span>' +
+              state.fleet.map(eq => {
+                const chkTpl = CHECKLIST_TEMPLATES[eq.checklistType] || CHECKLIST_TEMPLATES.general;
+                const chkBadge = eq.checklistData
+                  ? '<span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[10px] font-bold">' + escapeAttr(chkTpl.label) + ': ' + eq.checklistData.okCount + ' OK / ' + eq.checklistData.failCount + ' Fallas</span>'
+                  : '<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px]">Planilla: ' + escapeAttr(chkTpl.label) + '</span>';
+
+                return (
+                  '<div class="glass rounded-xl p-4 space-y-3">' +
+                    '<div class="flex items-start gap-3">' +
+                      '<div class="shrink-0">' +
+                        (eq.photo
+                          ? '<img src="' + eq.photo + '" data-view-fleet-photo="' + eq.id + '" class="w-20 h-20 rounded-xl object-cover border border-slate-700 cursor-pointer" title="Clic para ampliar foto" />'
+                          : '<div class="w-20 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[11px] text-slate-500 text-center p-1">Sin foto equipo</div>') +
+                        '<label class="mt-1.5 block text-center px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px] font-semibold">' +
+                          'Subir Foto<input type="file" accept="image/*" data-upload-fleet-photo="' + eq.id + '" class="hidden" />' +
+                        '</label>' +
                       '</div>' +
-                      '<div class="text-xs text-amber-400 font-mono">Interno: ' + eq.plate + ' - Horometro: ' + eq.hours + ' hs</div>' +
-                      '<p class="text-xs text-slate-300">Ultimo control (' + eq.lastCheck + '): ' + eq.notes + '</p>' +
+                      '<div class="flex-1 min-w-0 space-y-1">' +
+                        '<div class="flex items-start justify-between gap-2">' +
+                          '<div class="font-bold text-sm text-white truncate">' + escapeAttr(eq.unit) + '</div>' +
+                          '<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold ' + (eq.status === "Operativo" ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300") + '">' + escapeAttr(eq.status) + '</span>' +
+                        '</div>' +
+                        '<div class="text-xs text-amber-400 font-mono">Interno: ' + escapeAttr(eq.plate) + ' - Horómetro/Km: ' + eq.hours + '</div>' +
+                        '<div class="pt-0.5">' + chkBadge + '</div>' +
+                        '<p class="text-xs text-slate-300">Último control (' + eq.lastCheck + '): ' + escapeAttr(eq.notes) + '</p>' +
+                      '</div>' +
                     '</div>' +
-                  '</div>' +
-                  '<div class="bg-slate-900/70 rounded-lg p-2.5 border border-slate-800 space-y-2">' +
-                    '<div class="flex items-center justify-between">' +
-                      '<span class="text-[11px] font-bold text-slate-300 uppercase">Documentos del Equipo (' + (eq.docs || []).length + ')</span>' +
-                      '<label class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer">' +
-                        '+ Subir Doc (Img / PDF)<input type="file" accept="image/*,application/pdf,.pdf" data-upload-fleet-doc="' + eq.id + '" class="hidden" />' +
-                      '</label>' +
+                    '<div class="bg-slate-900/70 rounded-lg p-2.5 border border-slate-800 space-y-2">' +
+                      '<div class="flex items-center justify-between">' +
+                        '<span class="text-[11px] font-bold text-slate-300 uppercase">Documentos del Equipo (' + (eq.docs || []).length + ')</span>' +
+                        '<label class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer">' +
+                          '+ Subir Doc (Img / PDF)<input type="file" accept="image/*,application/pdf,.pdf" data-upload-fleet-doc="' + eq.id + '" class="hidden" />' +
+                        '</label>' +
+                      '</div>' +
+                      ((eq.docs && eq.docs.length)
+                        ? '<div class="flex flex-wrap gap-1.5">' +
+                            eq.docs.map((d, dIdx) =>
+                              '<div class="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-800 border border-slate-700 text-[11px]">' +
+                                '<button data-open-fleet-doc="' + eq.id + '" data-doc-idx="' + dIdx + '" class="text-sky-300 hover:underline font-medium">' +
+                                  (d.isPdf ? "[PDF] " : "[IMG] ") + escapeAttr(d.name) +
+                                '</button>' +
+                                '<button data-del-fleet-doc="' + eq.id + '" data-doc-idx="' + dIdx + '" class="text-rose-400 hover:text-rose-300 ml-1">X</button>' +
+                              '</div>'
+                            ).join("") +
+                          '</div>'
+                        : '<p class="text-[11px] text-slate-500">Sin documentos adjuntos (cédula, seguro, VTV, certificaciones).</p>') +
                     '</div>' +
-                    ((eq.docs && eq.docs.length)
-                      ? '<div class="flex flex-wrap gap-1.5">' +
-                          eq.docs.map((d, dIdx) =>
-                            '<div class="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-800 border border-slate-700 text-[11px]">' +
-                              '<button data-open-fleet-doc="' + eq.id + '" data-doc-idx="' + dIdx + '" class="text-sky-300 hover:underline font-medium">' +
-                                (d.isPdf ? "[PDF] " : "[IMG] ") + d.name +
-                              '</button>' +
-                              '<button data-del-fleet-doc="' + eq.id + '" data-doc-idx="' + dIdx + '" class="text-rose-400 hover:text-rose-300 ml-1">X</button>' +
-                            '</div>'
-                          ).join("") +
-                        '</div>'
-                      : '<p class="text-[11px] text-slate-500">Sin documentos adjuntos (cedula, seguro, VTV, certificaciones).</p>') +
-                  '</div>' +
-                  '<div class="flex flex-wrap gap-2 pt-1 border-t border-slate-800">' +
-                    '<button data-check-fleet="' + eq.id + '" class="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">Actualizar Checklist / Horas</button>' +
-                    '<button data-toggle-fleet="' + eq.id + '" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs">Cambiar Estado</button>' +
-                    '<button data-rename-fleet="' + eq.id + '" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs">Editar Nombre</button>' +
-                    '<button data-del-fleet="' + eq.id + '" class="px-3 py-1.5 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200 text-xs font-semibold">Eliminar</button>' +
-                  '</div>' +
-                '</div>'
-              ).join("") +
+                    '<div class="flex flex-wrap gap-2 pt-1 border-t border-slate-800">' +
+                      '<button data-open-checklist="' + eq.id + '" class="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Checklist Hilux / Fiorino</button>' +
+                      '<button data-check-fleet="' + eq.id + '" class="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">Actualizar Horas / Nota</button>' +
+                      '<button data-toggle-fleet="' + eq.id + '" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs">Cambiar Estado</button>' +
+                      '<button data-rename-fleet="' + eq.id + '" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs">Editar Nombre</button>' +
+                      '<button data-del-fleet="' + eq.id + '" class="px-3 py-1.5 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200 text-xs font-semibold">Eliminar</button>' +
+                    '</div>' +
+                  '</div>'
+                );
+              }).join("") +
             '</div>' +
           '</div>';
 
+        document.getElementById("fl-unit").oninput = (e) => {
+          const detected = detectChecklistTypeFromUnit(e.target.value);
+          const sel = document.getElementById("fl-chk-type");
+          if (sel && e.target.value.trim()) sel.value = detected;
+        };
+
         document.getElementById("btn-rename-fleet-title").onclick = () => {
-          const nuevo = prompt("Nuevo nombre para la seccion de Flota:", state.fleetSectionTitle);
+          const nuevo = prompt("Nuevo nombre para la sección de Flota:", state.fleetSectionTitle);
           if (!nuevo || !nuevo.trim()) return;
           state.fleetSectionTitle = nuevo.trim();
-          addLog("Flota", 'Seccion renombrada a "' + state.fleetSectionTitle + '"');
+          addLog("Flota", 'Sección renombrada a "' + state.fleetSectionTitle + '"');
           saveState();
           render();
         };
@@ -1086,12 +1411,29 @@
           e.preventDefault();
           const unit = document.getElementById("fl-unit").value.trim();
           const plate = document.getElementById("fl-plate").value.trim();
+          const checklistType = document.getElementById("fl-chk-type").value || detectChecklistTypeFromUnit(unit);
           const hours = Number(document.getElementById("fl-hours").value);
-          state.fleet.unshift({ id: "FLT-" + Date.now(), unit, plate, hours, status: "Operativo", lastCheck: new Date().toISOString().slice(0, 10), notes: "Alta inicial", photo: "", docs: [] });
-          addLog("Flota", "Alta de equipo " + unit + " (" + plate + ") con " + hours + " hs");
+          state.fleet.unshift({
+            id: "FLT-" + Date.now(),
+            unit,
+            plate,
+            checklistType,
+            checklistData: null,
+            hours,
+            status: "Operativo",
+            lastCheck: new Date().toISOString().slice(0, 10),
+            notes: "Alta inicial",
+            photo: "",
+            docs: []
+          });
+          addLog("Flota", "Alta de equipo " + unit + " (" + plate + ") con " + hours + " hs/km");
           saveState();
           render();
         };
+
+        document.querySelectorAll("[data-open-checklist]").forEach(btn => {
+          btn.onclick = () => openVehicleChecklistModal(btn.dataset.openChecklist);
+        });
 
         document.querySelectorAll("[data-upload-fleet-photo]").forEach(inp => {
           inp.onchange = async (e) => {
@@ -1119,7 +1461,7 @@
             if (!file) return;
             const eq = state.fleet.find(x => x.id === inp.dataset.uploadFleetDoc);
             if (!eq) return;
-            const label = prompt("Nombre del documento (ej: Seguro, Cedula, VTV, Certificacion):", file.name) || file.name;
+            const label = prompt("Nombre del documento (ej: Seguro, Cédula, VTV, Certificación):", file.name) || file.name;
             const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
             const dataUrl = isPdf ? await readFileAsDataURL(file) : await compressImageFile(file, 1200, 0.78);
             if (!Array.isArray(eq.docs)) eq.docs = [];
@@ -1140,7 +1482,7 @@
 
         document.querySelectorAll("[data-del-fleet-doc]").forEach(btn => {
           btn.onclick = () => {
-            if (!confirm("Eliminar este documento del equipo?")) return;
+            if (!confirm("¿Eliminar este documento del equipo?")) return;
             const eq = state.fleet.find(x => x.id === btn.dataset.delFleetDoc);
             if (!eq || !eq.docs) return;
             const removed = eq.docs.splice(Number(btn.dataset.docIdx), 1)[0];
@@ -1158,6 +1500,7 @@
             if (!nuevo || !nuevo.trim()) return;
             const viejo = eq.unit;
             eq.unit = nuevo.trim();
+            if (!eq.checklistData) eq.checklistType = detectChecklistTypeFromUnit(eq.unit);
             addLog("Flota", 'Equipo renombrado de "' + viejo + '" a "' + eq.unit + '" (' + eq.plate + ")");
             saveState();
             render();
@@ -1169,9 +1512,9 @@
             const idx = state.fleet.findIndex(x => x.id === btn.dataset.delFleet);
             if (idx === -1) return;
             const eq = state.fleet[idx];
-            if (!confirm('Eliminar el vehiculo/equipo "' + eq.unit + '" (Interno: ' + eq.plate + ") de la flota?")) return;
+            if (!confirm('¿Eliminar el vehículo/equipo "' + eq.unit + '" (Interno: ' + eq.plate + ") de la flota?")) return;
             state.fleet.splice(idx, 1);
-            addLog("Flota", "Baja/eliminacion de equipo " + eq.unit + " (" + eq.plate + ")");
+            addLog("Flota", "Baja/eliminación de equipo " + eq.unit + " (" + eq.plate + ")");
             saveState();
             render();
           };
@@ -1181,13 +1524,13 @@
           btn.onclick = () => {
             const eq = state.fleet.find(x => x.id === btn.dataset.checkFleet);
             if (!eq) return;
-            const hrs = prompt("Nuevo horometro/km para " + eq.unit + " (actual " + eq.hours + "):", eq.hours);
+            const hrs = prompt("Nuevo horómetro/km para " + eq.unit + " (actual " + eq.hours + "):", eq.hours);
             if (hrs === null) return;
-            const obs = prompt("Observacion del checklist / mantenimiento:", eq.notes) || eq.notes;
+            const obs = prompt("Observación del checklist / mantenimiento:", eq.notes) || eq.notes;
             eq.hours = Number(hrs) || eq.hours;
             eq.notes = obs;
             eq.lastCheck = new Date().toISOString().slice(0, 10);
-            addLog("Flota", "Checklist en " + eq.unit + " (" + eq.plate + "): " + eq.hours + " hs - " + obs);
+            addLog("Flota", "Control en " + eq.unit + " (" + eq.plate + "): " + eq.hours + " hs/km - " + obs);
             saveState();
             render();
           };
@@ -1231,8 +1574,8 @@
                   (state.epp.length > 0 ? state.epp.map(e =>
                     '<tr>' +
                       '<td class="p-3 text-slate-400">' + e.date + '</td>' +
-                      '<td class="p-3 font-semibold text-white">' + e.worker + '</td>' +
-                      '<td class="p-3 text-slate-200">' + e.item + '</td>' +
+                      '<td class="p-3 font-semibold text-white">' + escapeAttr(e.worker) + '</td>' +
+                      '<td class="p-3 text-slate-200">' + escapeAttr(e.item) + '</td>' +
                       '<td class="p-3 text-amber-400 font-bold">' + e.qty + '</td>' +
                       '<td class="p-3">' +
                         '<div class="flex items-center gap-1.5">' +
@@ -1244,12 +1587,12 @@
                           '</label>' +
                         '</div>' +
                       '</td>' +
-                      '<td class="p-3 text-slate-400">' + e.deliveredBy + '</td>' +
+                      '<td class="p-3 text-slate-400">' + escapeAttr(e.deliveredBy) + '</td>' +
                       '<td class="p-3 text-right">' +
                         '<button data-del-epp="' + e.id + '" class="px-2.5 py-1 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200 font-bold" title="Eliminar registro EPP">Eliminar</button>' +
                       '</td>' +
                     '</tr>'
-                  ).join("") : '<tr><td colspan="7" class="p-6 text-center text-slate-400">No hay entregas de EPP registradas. Usa el formulario superior para agregar una nueva.</td></tr>') +
+                  ).join("") : '<tr><td colspan="7" class="p-6 text-center text-slate-400">No hay entregas de EPP registradas. Usá el formulario superior para agregar una nueva.</td></tr>') +
                 '</tbody>' +
               '</table>' +
             '</div>' +
@@ -1293,12 +1636,12 @@
 
         document.querySelectorAll("[data-del-epp]").forEach(btn => {
           btn.onclick = () => {
-            if (!confirm("Eliminar este registro de entrega de EPP?")) return;
+            if (!confirm("¿Eliminar este registro de entrega de EPP?")) return;
             const idx = state.epp.findIndex(x => x.id === btn.dataset.delEpp);
             if (idx > -1) {
               const removed = state.epp.splice(idx, 1)[0];
               if (state.epp.length === 0) state.eppCleared = true;
-              addLog("EPP", "Eliminacion de registro EPP: " + removed.qty + "x " + removed.item + " (" + removed.worker + ")");
+              addLog("EPP", "Eliminación de registro EPP: " + removed.qty + "x " + removed.item + " (" + removed.worker + ")");
               saveState();
               render();
             }
@@ -1314,10 +1657,10 @@
               state.logs.map(l =>
                 '<div class="py-2.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1">' +
                   '<div>' +
-                    '<span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-semibold mr-2">' + l.module + '</span>' +
-                    '<span class="text-slate-200">' + l.detail + '</span>' +
+                    '<span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-semibold mr-2">' + escapeAttr(l.module) + '</span>' +
+                    '<span class="text-slate-200">' + escapeAttr(l.detail) + '</span>' +
                   '</div>' +
-                  '<div class="text-[11px] text-slate-400 whitespace-nowrap">' + l.ts + ' - ' + l.user + '</div>' +
+                  '<div class="text-[11px] text-slate-400 whitespace-nowrap">' + escapeAttr(l.ts) + ' - ' + escapeAttr(l.user) + '</div>' +
                 '</div>'
               ).join("") +
             '</div>' +
@@ -1328,7 +1671,7 @@
         container.innerHTML =
           '<div class="space-y-4">' +
             '<div class="glass rounded-xl p-4 space-y-3">' +
-              '<h2 class="text-sm font-bold text-amber-400">Gestion de Usuarios (Mantiene trazabilidad historica)</h2>' +
+              '<h2 class="text-sm font-bold text-amber-400">Gestión de Usuarios (Mantiene trazabilidad histórica)</h2>' +
               '<form id="form-add-user" class="grid grid-cols-1 sm:grid-cols-5 gap-2">' +
                 '<input id="u-id" type="text" placeholder="Usuario (ej: operador3)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
                 '<input id="u-name" type="text" placeholder="Nombre completo" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
@@ -1336,14 +1679,14 @@
                   '<option value="operador">Operador</option>' +
                   '<option value="admin">Administrador</option>' +
                 '</select>' +
-                '<input id="u-pass" type="text" value="123" placeholder="Contrasena" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+                '<input id="u-pass" type="text" value="123" placeholder="Contraseña" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
                 '<button type="submit" class="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">+ Crear Usuario</button>' +
               '</form>' +
               '<div class="divide-y divide-slate-800">' +
                 state.users.map(u =>
                   '<div class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">' +
                     '<div>' +
-                      '<span class="font-bold text-white">' + u.name + '</span> <span class="text-slate-400">(@' + u.id + ' - ' + u.roleLabel + ')</span>' +
+                      '<span class="font-bold text-white">' + escapeAttr(u.name) + '</span> <span class="text-slate-400">(@' + escapeAttr(u.id) + ' - ' + escapeAttr(u.roleLabel) + ')</span>' +
                       (u.active === false ? '<span class="ml-2 px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px]">Deshabilitado</span>' : '') +
                     '</div>' +
                     '<div class="flex items-center gap-1.5">' +
@@ -1355,7 +1698,7 @@
               '</div>' +
             '</div>' +
             '<div class="glass rounded-xl p-4 space-y-3">' +
-              '<h2 class="text-sm font-bold text-amber-400">Respaldo y Personalizacion</h2>' +
+              '<h2 class="text-sm font-bold text-amber-400">Respaldo y Personalización</h2>' +
               '<div class="flex flex-wrap items-center gap-2">' +
                 '<button id="btn-export-json" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Guardar y Respaldar Info (.json)</button>' +
                 '<label class="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">' +
@@ -1394,7 +1737,7 @@
             const u = state.users.find(x => x.id === btn.dataset.toggleUser);
             if (!u) return;
             u.active = u.active === false ? true : false;
-            addLog("Usuarios", (u.active ? "Reactivacion" : "Baja") + " de usuario " + u.name + " (@" + u.id + ")");
+            addLog("Usuarios", (u.active ? "Reactivación" : "Baja") + " de usuario " + u.name + " (@" + u.id + ")");
             saveState();
             render();
           };
@@ -1407,7 +1750,7 @@
           const f = e.target.files[0];
           if (!f) return;
           state.logoImage = await compressLogoFile(f, 420);
-          addLog("Configuracion", "Logo actualizado (" + f.name + ")");
+          addLog("Configuración", "Logo actualizado (" + f.name + ")");
           saveState();
           render();
         };
@@ -1416,7 +1759,7 @@
         if (clearLogoBtn) {
           clearLogoBtn.onclick = () => {
             state.logoImage = "";
-            addLog("Configuracion", "Logo personalizado eliminado");
+            addLog("Configuración", "Logo personalizado eliminado");
             saveState();
             render();
           };
@@ -1437,7 +1780,7 @@
     } catch (e) {
       const root = document.getElementById("app");
       if (root) {
-        root.innerHTML = '<div class="p-6 text-rose-300 text-sm">Error al iniciar la aplicacion: ' + e.message + '</div>';
+        root.innerHTML = '<div class="p-6 text-rose-300 text-sm">Error al iniciar la aplicación: ' + e.message + '</div>';
       }
     }
   </script>
