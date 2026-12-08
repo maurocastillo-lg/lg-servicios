@@ -65,11 +65,11 @@
         { id: "operador2", name: "Carlos Gomez (Flota)", role: "operador", roleLabel: "Operador Flota", password: "123", active: true }
       ],
       inventory: [
-        { id: "ITM-001", panol: "Panol 1 - Central", name: "Filtro de Aceite Motor 15W40", code: "FLT-1540", stock: 24, minStock: 6, unit: "unid.", image: "", pdf: null },
-        { id: "ITM-002", panol: "Panol 3 - Herramientas Especiales", name: "Torquimetro 1/2'' 40-200 Nm", code: "TRQ-200", stock: 3, minStock: 2, unit: "unid.", image: "", pdf: null },
-        { id: "ITM-003", panol: "Panol 4 - Lubricentro", name: "Aceite Hidraulico ISO VG 68 (Balde 20L)", code: "HID-6820", stock: 12, minStock: 4, unit: "baldes", image: "", pdf: null },
-        { id: "ITM-004", panol: "Panol 2 - Taller Mecanico", name: "Juego Llaves Combinadas Milimetricas", code: "LLV-0832", stock: 5, minStock: 2, unit: "juegos", image: "", pdf: null },
-        { id: "ITM-005", panol: "Panol 5 - Hidraulica y Mangueras", name: "Manguera Alta Presion 1/2'' R2", code: "MNG-R212", stock: 30, minStock: 10, unit: "mts", image: "", pdf: null }
+        { id: "ITM-001", panol: "Panol 1 - Central", panolIndex: 0, name: "Filtro de Aceite Motor 15W40", code: "FLT-1540", stock: 24, minStock: 6, unit: "unid.", image: "", pdf: null },
+        { id: "ITM-002", panol: "Panol 3 - Herramientas Especiales", panolIndex: 2, name: "Torquimetro 1/2'' 40-200 Nm", code: "TRQ-200", stock: 3, minStock: 2, unit: "unid.", image: "", pdf: null },
+        { id: "ITM-003", panol: "Panol 4 - Lubricentro", panolIndex: 3, name: "Aceite Hidraulico ISO VG 68 (Balde 20L)", code: "HID-6820", stock: 12, minStock: 4, unit: "baldes", image: "", pdf: null },
+        { id: "ITM-004", panol: "Panol 2 - Taller Mecanico", panolIndex: 1, name: "Juego Llaves Combinadas Milimetricas", code: "LLV-0832", stock: 5, minStock: 2, unit: "juegos", image: "", pdf: null },
+        { id: "ITM-005", panol: "Panol 5 - Hidraulica y Mangueras", panolIndex: 4, name: "Manguera Alta Presion 1/2'' R2", code: "MNG-R212", stock: 30, minStock: 10, unit: "mts", image: "", pdf: null }
       ],
       fleet: [
         { id: "FLT-01", unit: "Manipulador Merlo 120.10", plate: "EQ-101", hours: 3420, status: "Operativo", lastCheck: "2026-12-04", notes: "Niveles y neumaticos OK", photo: "", docs: [] },
@@ -94,6 +94,38 @@
     let searchTerm = "";
     let cloudConnected = false;
     let isRemoteUpdate = false;
+
+    function normalizePanolKey(str) {
+      return String(str || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+    }
+
+    function resolvePanolIndex(panolName, panolesList = state.panoles) {
+      const key = normalizePanolKey(panolName);
+      if (!key) return 0;
+      const idx = panolesList.findIndex(p => normalizePanolKey(p) === key);
+      if (idx >= 0) return idx;
+      const defIdx = DEFAULT_PANOLES.findIndex(p => normalizePanolKey(p) === key);
+      if (defIdx >= 0) return defIdx;
+      return -1;
+    }
+
+    function itemBelongsToPanol(item, targetPanol, panolesList = state.panoles) {
+      if (!targetPanol || targetPanol === "TODOS") return true;
+      const targetIdx = resolvePanolIndex(targetPanol, panolesList);
+      const itemKey = normalizePanolKey(item.panol);
+      const targetKey = normalizePanolKey(targetPanol);
+      if (itemKey && targetKey && itemKey === targetKey) return true;
+      if (targetIdx >= 0 && typeof item.panolIndex === "number" && item.panolIndex === targetIdx) {
+        const itemIdxByName = resolvePanolIndex(item.panol, panolesList);
+        if (itemIdxByName === -1 || itemIdxByName === targetIdx) return true;
+      }
+      return false;
+    }
 
     function normalizeUsers(rawUsers) {
       const list = Array.isArray(rawUsers)
@@ -145,12 +177,18 @@
         (Array.isArray(base.inventory) && base.inventory.length === 0) ||
         (base.inventory === null && base.inventoryCleared === true);
       const rawInventory = normalizeArray(base.inventory, DEFAULT_STATE.inventory, hasExplicitEmptyInv);
-      const inventory = rawInventory.map(i => ({
-        ...i,
-        panol: String(i.panol || panoles[0] || DEFAULT_PANOLES[0]).trim(),
-        image: typeof i.image === "string" ? i.image : "",
-        pdf: i.pdf && typeof i.pdf === "object" ? i.pdf : null
-      }));
+      const inventory = rawInventory.map(i => {
+        const rawPanol = String(i.panol || "").trim();
+        const foundIdx = resolvePanolIndex(rawPanol, panoles);
+        const canonicalPanol = foundIdx >= 0 ? panoles[foundIdx] : (rawPanol || panoles[0] || DEFAULT_PANOLES[0]);
+        return {
+          ...i,
+          panol: canonicalPanol,
+          panolIndex: typeof i.panolIndex === "number" && i.panolIndex >= 0 && i.panolIndex < 7 ? i.panolIndex : (foundIdx >= 0 ? foundIdx : 0),
+          image: typeof i.image === "string" ? i.image : "",
+          pdf: i.pdf && typeof i.pdf === "object" ? i.pdf : null
+        };
+      });
       const inventoryCleared = inventory.length === 0 ? true : Boolean(base.inventoryCleared);
 
       const fleet = normalizeArray(base.fleet, DEFAULT_STATE.fleet, false).map(f => ({
@@ -451,7 +489,10 @@
         return;
       }
       const selectEl = document.getElementById("excel-target-panol");
-      const targetPanol = String((selectEl && selectEl.value) || state.panoles[0] || DEFAULT_PANOLES[0]).trim();
+      const rawTarget = String((selectEl && selectEl.value) || (selectedPanol !== "TODOS" ? selectedPanol : state.panoles[0]) || DEFAULT_PANOLES[0]).trim();
+      const targetIdx = resolvePanolIndex(rawTarget, state.panoles);
+      const targetPanol = targetIdx >= 0 ? state.panoles[targetIdx] : rawTarget;
+
       const reader = new FileReader();
       reader.onload = (e) => {
         try {
@@ -469,7 +510,7 @@
           rows.forEach((r, idx) => {
             const keys = Object.keys(r);
             const findVal = (candidates) => {
-              const foundKey = keys.find(k => candidates.some(c => String(k).toLowerCase().includes(c)));
+              const foundKey = keys.find(k => candidates.some(c => normalizePanolKey(k).includes(c)));
               return foundKey ? r[foundKey] : "";
             };
             const name = String(findVal(["descrip", "art", "nombre", "item", "producto", "detalle", "herramienta", "repuesto"]) || "").trim();
@@ -484,6 +525,7 @@
             importedItems.push({
               id: "ITM-" + batchId + "-" + idx + "-" + Math.random().toString(36).slice(2, 6),
               panol: targetPanol,
+              panolIndex: targetIdx >= 0 ? targetIdx : 0,
               code,
               name,
               stock,
@@ -517,7 +559,7 @@
 
     function emptyPanolByName(panolName) {
       const beforeCount = state.inventory.length;
-      const itemsInPanol = state.inventory.filter(it => it.panol === panolName);
+      const itemsInPanol = state.inventory.filter(it => itemBelongsToPanol(it, panolName, state.panoles));
       if (itemsInPanol.length === 0) {
         alert('El panol "' + panolName + '" ya esta vacio.');
         return;
@@ -525,7 +567,7 @@
       if (!confirm('Vas a vaciar por completo "' + panolName + '" (' + itemsInPanol.length + ' articulos).\n\nEsta accion borra los articulos cargados en ese panol. Deseas continuar?')) {
         return;
       }
-      state.inventory = state.inventory.filter(it => it.panol !== panolName);
+      state.inventory = state.inventory.filter(it => !itemBelongsToPanol(it, panolName, state.panoles));
       if (state.inventory.length === 0) state.inventoryCleared = true;
       const removedCount = beforeCount - state.inventory.length;
       addLog("Panol", 'Vaciado de panol "' + panolName + '" (' + removedCount + " articulos eliminados)");
@@ -700,8 +742,9 @@
       const isAdmin = currentUser.role === "admin";
 
       if (activeTab === "panoles") {
+        const panolCounts = state.panoles.map(p => state.inventory.filter(it => itemBelongsToPanol(it, p, state.panoles)).length);
         const filtered = state.inventory.filter(item => {
-          const matchPanol = selectedPanol === "TODOS" || item.panol === selectedPanol;
+          const matchPanol = itemBelongsToPanol(item, selectedPanol, state.panoles);
           const matchSearch = String(item.name || "").toLowerCase().includes(searchTerm.toLowerCase()) || String(item.code || "").toLowerCase().includes(searchTerm.toLowerCase());
           return matchPanol && matchSearch;
         });
@@ -713,7 +756,7 @@
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="text-xs font-bold text-amber-400 uppercase">Importar Stock desde Excel / CSV:</span>
                   <select id="excel-target-panol" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
-                    ${state.panoles.map(p => `<option value="${p}" ${selectedPanol === p ? 'selected' : ''}>${p}</option>`).join("")}
+                    ${state.panoles.map((p, i) => `<option value="${p}" ${selectedPanol === p ? 'selected' : ''}>${p} (${panolCounts[i]})</option>`).join("")}
                   </select>
                   <label class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">
                     Cargar Archivo Excel (.xlsx / .csv)
@@ -732,8 +775,8 @@
 
               <div class="flex flex-wrap gap-2">
                 <select id="filter-panol" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
-                  <option value="TODOS" ${selectedPanol === 'TODOS' ? 'selected' : ''}>Todos los Panoles (7)</option>
-                  ${state.panoles.map(p => `<option value="${p}" ${selectedPanol === p ? 'selected' : ''}>${p}</option>`).join("")}
+                  <option value="TODOS" ${selectedPanol === 'TODOS' ? 'selected' : ''}>Todos los Panoles (7) - ${state.inventory.length} items</option>
+                  ${state.panoles.map((p, i) => `<option value="${p}" ${selectedPanol === p ? 'selected' : ''}>${p} (${panolCounts[i]} items)</option>`).join("")}
                 </select>
                 <input id="search-inv" type="text" value="${searchTerm}" placeholder="Buscar articulo o codigo..." class="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />
               </div>
@@ -828,8 +871,13 @@
           if (!newName || !newName.trim() || newName.trim() === oldName) return;
           const cleanNew = newName.trim();
           state.panoles[idx] = cleanNew;
-          state.inventory.forEach(it => { if (it.panol === oldName) it.panol = cleanNew; });
-          if (selectedPanol === oldName) selectedPanol = cleanNew;
+          state.inventory.forEach(it => {
+            if (it.panolIndex === idx || normalizePanolKey(it.panol) === normalizePanolKey(oldName)) {
+              it.panol = cleanNew;
+              it.panolIndex = idx;
+            }
+          });
+          if (normalizePanolKey(selectedPanol) === normalizePanolKey(oldName)) selectedPanol = cleanNew;
           addLog("Panol", 'Renombrado de panol "' + oldName + '" a "' + cleanNew + '"');
           saveState();
           render();
@@ -867,10 +915,11 @@
         document.getElementById("form-add-item").onsubmit = (e) => {
           e.preventDefault();
           const panol = document.getElementById("new-item-panol").value;
+          const panolIndex = resolvePanolIndex(panol, state.panoles);
           const code = document.getElementById("new-item-code").value.trim();
           const name = document.getElementById("new-item-name").value.trim();
           const stock = Number(document.getElementById("new-item-stock").value);
-          state.inventory.unshift({ id: "ITM-" + Date.now(), panol, code, name, stock, minStock: 2, unit: "unid.", image: "", pdf: null });
+          state.inventory.unshift({ id: "ITM-" + Date.now(), panol, panolIndex: panolIndex >= 0 ? panolIndex : 0, code, name, stock, minStock: 2, unit: "unid.", image: "", pdf: null });
           state.inventoryCleared = false;
           addLog("Panol", "Alta de item [" + code + "] " + name + " (" + stock + " unid.) en " + panol);
           saveState();
