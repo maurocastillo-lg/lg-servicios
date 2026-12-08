@@ -57,6 +57,7 @@
     const DEFAULT_STATE = {
       panoles: [...DEFAULT_PANOLES],
       fleetSectionTitle: "Flota y Maquinaria",
+      inventoryCleared: false,
       users: [
         { id: "admin1", name: "Mauro Castillo LG", role: "admin", roleLabel: "Administrador Principal", password: "123", active: true },
         { id: "admin2", name: "Administrador Secundario LG", role: "admin", roleLabel: "Administrador Secundario", password: "123", active: true },
@@ -110,9 +111,18 @@
       }));
     }
 
-    function normalizeArray(rawArr, fallback) {
-      if (Array.isArray(rawArr)) return rawArr.filter(Boolean);
-      if (rawArr && typeof rawArr === "object") return Object.values(rawArr).filter(Boolean);
+    function normalizeArray(rawArr, fallback, allowEmpty = false) {
+      if (Array.isArray(rawArr)) {
+        const clean = rawArr.filter(Boolean);
+        if (clean.length === 0 && allowEmpty) return [];
+        if (clean.length > 0) return clean;
+      }
+      if (rawArr && typeof rawArr === "object") {
+        const vals = Object.values(rawArr).filter(Boolean);
+        if (vals.length > 0) return vals;
+        if (allowEmpty) return [];
+      }
+      if (allowEmpty) return [];
       return Array.isArray(fallback) ? fallback.map(x => ({ ...x })) : [];
     }
 
@@ -130,28 +140,36 @@
     function normalizeState(raw) {
       const base = raw && typeof raw === "object" ? raw : {};
       const panoles = normalizePanoles(base.panoles);
-      const inventory = normalizeArray(base.inventory, DEFAULT_STATE.inventory).map(i => ({
+      const hasExplicitEmptyInv =
+        base.inventoryCleared === true ||
+        (Array.isArray(base.inventory) && base.inventory.length === 0) ||
+        (base.inventory === null && base.inventoryCleared === true);
+      const rawInventory = normalizeArray(base.inventory, DEFAULT_STATE.inventory, hasExplicitEmptyInv);
+      const inventory = rawInventory.map(i => ({
         ...i,
         image: typeof i.image === "string" ? i.image : "",
         pdf: i.pdf && typeof i.pdf === "object" ? i.pdf : null
       }));
-      const fleet = normalizeArray(base.fleet, DEFAULT_STATE.fleet).map(f => ({
+      const inventoryCleared = inventory.length === 0 ? true : Boolean(base.inventoryCleared);
+
+      const fleet = normalizeArray(base.fleet, DEFAULT_STATE.fleet, false).map(f => ({
         ...f,
         photo: typeof f.photo === "string" ? f.photo : "",
         docs: Array.isArray(f.docs) ? f.docs : (f.docs && typeof f.docs === "object" ? Object.values(f.docs) : [])
       }));
-      const epp = normalizeArray(base.epp, DEFAULT_STATE.epp).map(e => ({
+      const epp = normalizeArray(base.epp, DEFAULT_STATE.epp, false).map(e => ({
         ...e,
         doc: e.doc && typeof e.doc === "object" ? e.doc : null
       }));
       return {
         panoles,
         fleetSectionTitle: typeof base.fleetSectionTitle === "string" && base.fleetSectionTitle.trim() ? base.fleetSectionTitle.trim() : "Flota y Maquinaria",
+        inventoryCleared,
         users: normalizeUsers(base.users),
         inventory,
         fleet,
         epp,
-        logs: normalizeArray(base.logs, DEFAULT_STATE.logs),
+        logs: normalizeArray(base.logs, DEFAULT_STATE.logs, false),
         bgImage: typeof base.bgImage === "string" ? base.bgImage : "",
         logoImage: typeof base.logoImage === "string" ? base.logoImage : ""
       };
@@ -184,7 +202,11 @@
       }
       applyBackground();
       if (!skipCloud && window._fbDb && window._fbRef && window._fbSet && !isRemoteUpdate) {
-        window._fbSet(window._fbRef, state).catch(err => {
+        const payload = {
+          ...state,
+          inventory: state.inventory.length > 0 ? state.inventory : []
+        };
+        window._fbSet(window._fbRef, payload).catch(err => {
           console.error("Error guardando en Firebase:", err);
           alert("Aviso: el archivo adjunto es muy pesado para la nube. Proba con una imagen mas liviana o PDF menor a 2 MB.");
         });
@@ -469,6 +491,7 @@
             alert("No se encontraron filas con descripcion/articulo valido en el archivo.");
             return;
           }
+          state.inventoryCleared = false;
           addLog("Panol", "Importacion Excel (" + file.name + "): " + added + " articulos cargados en " + targetPanol);
           saveState();
           render();
@@ -492,6 +515,7 @@
         return;
       }
       state.inventory = state.inventory.filter(it => it.panol !== panolName);
+      if (state.inventory.length === 0) state.inventoryCleared = true;
       const removedCount = beforeCount - state.inventory.length;
       addLog("Panol", 'Vaciado de panol "' + panolName + '" (' + removedCount + " articulos eliminados)");
       saveState();
@@ -501,6 +525,8 @@
 
     function emptyAllPanoles() {
       if (state.inventory.length === 0) {
+        state.inventoryCleared = true;
+        saveState();
         alert("Todos los panoles ya estan vacios.");
         return;
       }
@@ -512,6 +538,7 @@
         return;
       }
       state.inventory = [];
+      state.inventoryCleared = true;
       addLog("Panol", "Vaciado general de todos los panoles (" + totalItems + " articulos eliminados)");
       saveState();
       render();
@@ -725,7 +752,7 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800/70">
-                  ${filtered.map(item => `
+                  ${filtered.length > 0 ? filtered.map(item => `
                     <tr class="hover:bg-slate-900/40">
                       <td class="p-3">
                         <div class="flex items-center gap-1.5">
@@ -765,7 +792,13 @@
                         ${isAdmin ? `<button data-del-item="${item.id}" class="px-2 py-1 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200">X</button>` : ""}
                       </td>
                     </tr>
-                  `).join("")}
+                  `).join("") : `
+                    <tr>
+                      <td colspan="7" class="p-6 text-center text-slate-400">
+                        No hay articulos cargados en este filtro/panol. Usa el formulario superior o importa un archivo Excel/CSV.
+                      </td>
+                    </tr>
+                  `}
                 </tbody>
               </table>
             </div>
@@ -798,8 +831,8 @@
           }
           const listText = state.panoles.map((p, i) => (i + 1) + ". " + p).join("\n");
           const choice = prompt(
-            'Tenés seleccionado "Todos los Panoles (7)".\n\n' +
-            'Escribí "TODOS" para vaciar los 7 pañoles, o un número del 1 al 7 para vaciar uno solo:\n\n' +
+            'Tenes seleccionado "Todos los Panoles (7)".\n\n' +
+            'Escribi "TODOS" para vaciar los 7 panoles, o un numero del 1 al 7 para vaciar uno solo:\n\n' +
             listText,
             "1"
           );
@@ -811,7 +844,7 @@
           }
           const idx = Number(choice.trim()) - 1;
           if (isNaN(idx) || idx < 0 || idx >= state.panoles.length) {
-            alert('Opción inválida. Ingresá "TODOS" o un número del 1 al 7.');
+            alert('Opcion invalida. Ingresa "TODOS" o un numero del 1 al 7.');
             return;
           }
           emptyPanolByName(state.panoles[idx]);
@@ -827,6 +860,7 @@
           const name = document.getElementById("new-item-name").value.trim();
           const stock = Number(document.getElementById("new-item-stock").value);
           state.inventory.unshift({ id: "ITM-" + Date.now(), panol, code, name, stock, minStock: 2, unit: "unid.", image: "", pdf: null });
+          state.inventoryCleared = false;
           addLog("Panol", "Alta de item [" + code + "] " + name + " (" + stock + " unid.) en " + panol);
           saveState();
           render();
@@ -900,6 +934,7 @@
             const idx = state.inventory.findIndex(x => x.id === btn.dataset.delItem);
             if (idx > -1) {
               const removed = state.inventory.splice(idx, 1)[0];
+              if (state.inventory.length === 0) state.inventoryCleared = true;
               addLog("Panol", "Eliminacion de item [" + removed.code + "] " + removed.name);
               saveState();
               render();
