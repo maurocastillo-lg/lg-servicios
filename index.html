@@ -147,6 +147,7 @@
       const rawInventory = normalizeArray(base.inventory, DEFAULT_STATE.inventory, hasExplicitEmptyInv);
       const inventory = rawInventory.map(i => ({
         ...i,
+        panol: String(i.panol || panoles[0] || DEFAULT_PANOLES[0]).trim(),
         image: typeof i.image === "string" ? i.image : "",
         pdf: i.pdf && typeof i.pdf === "object" ? i.pdf : null
       }));
@@ -441,13 +442,16 @@
     }
 
     function handleExcelImport(event) {
-      const file = event.target.files[0];
+      const fileInput = event.target;
+      const file = fileInput.files[0];
       if (!file) return;
       if (typeof XLSX === "undefined") {
         alert("No se pudo cargar el lector de Excel. Verifica tu conexion a internet.");
+        fileInput.value = "";
         return;
       }
-      const targetPanol = document.getElementById("excel-target-panol").value;
+      const selectEl = document.getElementById("excel-target-panol");
+      const targetPanol = String((selectEl && selectEl.value) || state.panoles[0] || DEFAULT_PANOLES[0]).trim();
       const reader = new FileReader();
       reader.onload = (e) => {
         try {
@@ -456,26 +460,29 @@
           const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
           if (!rows.length) {
             alert("La planilla esta vacia.");
+            fileInput.value = "";
             return;
           }
+          const batchId = Date.now();
           let added = 0;
+          const importedItems = [];
           rows.forEach((r, idx) => {
             const keys = Object.keys(r);
             const findVal = (candidates) => {
-              const foundKey = keys.find(k => candidates.some(c => k.toLowerCase().includes(c)));
+              const foundKey = keys.find(k => candidates.some(c => String(k).toLowerCase().includes(c)));
               return foundKey ? r[foundKey] : "";
             };
             const name = String(findVal(["descrip", "art", "nombre", "item", "producto", "detalle", "herramienta", "repuesto"]) || "").trim();
             if (!name) return;
-            const code = String(findVal(["cod", "sku", "id", "ref"]) || ("IMP-" + Date.now().toString().slice(-4) + "-" + (idx + 1))).trim();
+            const code = String(findVal(["cod", "sku", "id", "ref"]) || ("IMP-" + String(batchId).slice(-4) + "-" + (idx + 1))).trim();
             const stockRaw = Number(findVal(["stock", "cant", "exist", "saldo", "unidades"]));
             const stock = isNaN(stockRaw) ? 0 : stockRaw;
             const minRaw = Number(findVal(["min", "alerta"]));
             const minStock = isNaN(minRaw) || minRaw <= 0 ? 2 : minRaw;
             const unit = String(findVal(["unid", "medida", "u.m"]) || "unid.").trim() || "unid.";
 
-            state.inventory.unshift({
-              id: "ITM-" + Date.now() + "-" + idx,
+            importedItems.push({
+              id: "ITM-" + batchId + "-" + idx + "-" + Math.random().toString(36).slice(2, 6),
               panol: targetPanol,
               code,
               name,
@@ -487,17 +494,21 @@
             });
             added++;
           });
+          fileInput.value = "";
           if (added === 0) {
             alert("No se encontraron filas con descripcion/articulo valido en el archivo.");
             return;
           }
+          state.inventory = [...importedItems, ...state.inventory];
           state.inventoryCleared = false;
-          addLog("Panol", "Importacion Excel (" + file.name + "): " + added + " articulos cargados en " + targetPanol);
+          selectedPanol = targetPanol;
+          addLog("Panol", "Importacion Excel (" + file.name + "): " + added + " articulos cargados exclusivamente en " + targetPanol);
           saveState();
           render();
           alert('Se importaron ' + added + ' articulos en "' + targetPanol + '".');
         } catch (err) {
           console.error(err);
+          fileInput.value = "";
           alert("Error al leer el archivo Excel/CSV.");
         }
       };
