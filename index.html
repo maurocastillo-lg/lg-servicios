@@ -481,6 +481,43 @@
       reader.readAsArrayBuffer(file);
     }
 
+    function emptyPanolByName(panolName) {
+      const beforeCount = state.inventory.length;
+      const itemsInPanol = state.inventory.filter(it => it.panol === panolName);
+      if (itemsInPanol.length === 0) {
+        alert('El panol "' + panolName + '" ya esta vacio.');
+        return;
+      }
+      if (!confirm('Vas a vaciar por completo "' + panolName + '" (' + itemsInPanol.length + ' articulos).\n\nEsta accion borra los articulos cargados en ese panol. Deseas continuar?')) {
+        return;
+      }
+      state.inventory = state.inventory.filter(it => it.panol !== panolName);
+      const removedCount = beforeCount - state.inventory.length;
+      addLog("Panol", 'Vaciado de panol "' + panolName + '" (' + removedCount + " articulos eliminados)");
+      saveState();
+      render();
+      alert('Se vacio "' + panolName + '" (' + removedCount + " articulos eliminados).");
+    }
+
+    function emptyAllPanoles() {
+      if (state.inventory.length === 0) {
+        alert("Todos los panoles ya estan vacios.");
+        return;
+      }
+      const totalItems = state.inventory.length;
+      if (!confirm("ATENCION: Vas a vaciar TODOS los panoles (7 panoles, " + totalItems + " articulos en total).\n\nDeseas continuar?")) {
+        return;
+      }
+      if (!confirm("Confirmacion final: se eliminaran todos los articulos de los 7 panoles. Seguro que queres vaciarlos?")) {
+        return;
+      }
+      state.inventory = [];
+      addLog("Panol", "Vaciado general de todos los panoles (" + totalItems + " articulos eliminados)");
+      saveState();
+      render();
+      alert("Se vaciaron todos los panoles (" + totalItems + " articulos eliminados).");
+    }
+
     function render() {
       try {
         state = normalizeState(state);
@@ -645,9 +682,14 @@
                     <input id="input-excel-panol" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
                   </label>
                 </div>
-                <button id="btn-rename-panol" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-semibold">
-                  Editar Nombre de Panol
-                </button>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button id="btn-rename-panol" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-semibold">
+                    Editar Nombre de Panol
+                  </button>
+                  <button id="btn-empty-panol" class="px-3 py-1.5 rounded-lg bg-rose-600/25 hover:bg-rose-600 text-rose-200 border border-rose-500/40 text-xs font-bold">
+                    Vaciar Panol
+                  </button>
+                </div>
               </div>
 
               <div class="flex flex-wrap gap-2">
@@ -747,6 +789,32 @@
           addLog("Panol", 'Renombrado de panol "' + oldName + '" a "' + cleanNew + '"');
           saveState();
           render();
+        };
+
+        document.getElementById("btn-empty-panol").onclick = () => {
+          if (selectedPanol !== "TODOS") {
+            emptyPanolByName(selectedPanol);
+            return;
+          }
+          const listText = state.panoles.map((p, i) => (i + 1) + ". " + p).join("\n");
+          const choice = prompt(
+            'Tenés seleccionado "Todos los Panoles (7)".\n\n' +
+            'Escribí "TODOS" para vaciar los 7 pañoles, o un número del 1 al 7 para vaciar uno solo:\n\n' +
+            listText,
+            "1"
+          );
+          if (choice === null) return;
+          const cleanChoice = choice.trim().toUpperCase();
+          if (cleanChoice === "TODOS" || cleanChoice === "ALL" || cleanChoice === "7 TODOS") {
+            emptyAllPanoles();
+            return;
+          }
+          const idx = Number(choice.trim()) - 1;
+          if (isNaN(idx) || idx < 0 || idx >= state.panoles.length) {
+            alert('Opción inválida. Ingresá "TODOS" o un número del 1 al 7.');
+            return;
+          }
+          emptyPanolByName(state.panoles[idx]);
         };
 
         document.getElementById("filter-panol").onchange = (e) => { selectedPanol = e.target.value; renderTabContent(); };
