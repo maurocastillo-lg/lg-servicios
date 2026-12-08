@@ -200,6 +200,90 @@
       return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
 
+    function isPanolDeliveryLog(logEntry) {
+      if (!logEntry || typeof logEntry !== "object") return false;
+      const mod = normalizePanolKey(logEntry.module);
+      const det = String(logEntry.detail || "");
+      return (mod === "pañol" || mod === "panol") && /^egreso\b/i.test(det.trim());
+    }
+
+    function parsePanolDeliveryDetail(detailStr) {
+      const s = String(detailStr || "").trim();
+      const match = s.match(/^Egreso\s+de\s+([0-9.,]+)\s+([^\s]+)\s+de\s+\[([^\]]+)\]\s+(.+?)\s+\(([^)]+)\)\s*-\s*Ref:\s*(.+)$/i);
+      if (match) {
+        return {
+          qty: match[1],
+          unit: match[2],
+          code: match[3],
+          article: match[4],
+          panol: match[5],
+          ref: match[6]
+        };
+      }
+      return {
+        qty: "",
+        unit: "",
+        code: "",
+        article: s,
+        panol: "",
+        ref: ""
+      };
+    }
+
+    function exportTraceabilityExcel() {
+      if (typeof XLSX === "undefined") {
+        alert("No se pudo cargar el generador de Excel. Verificá tu conexión a internet.");
+        return;
+      }
+      const wb = XLSX.utils.book_new();
+
+      const deliveryRows = state.logs.filter(isPanolDeliveryLog).map(l => {
+        const parsed = parsePanolDeliveryDetail(l.detail);
+        return {
+          "Fecha y Hora": l.ts || "",
+          "Código": parsed.code,
+          "Artículo": parsed.article,
+          "Cantidad": parsed.qty,
+          "Unidad": parsed.unit,
+          "Pañol": parsed.panol,
+          "Destino / Referencia": parsed.ref,
+          "Usuario": l.user || "",
+          "Detalle Completo": l.detail || ""
+        };
+      });
+
+      const wsDeliveries = XLSX.utils.json_to_sheet(
+        deliveryRows.length > 0
+          ? deliveryRows
+          : [{ "Fecha y Hora": "", "Código": "", "Artículo": "Sin entregas de pañol registradas", "Cantidad": "", "Unidad": "", "Pañol": "", "Destino / Referencia": "", "Usuario": "", "Detalle Completo": "" }]
+      );
+      wsDeliveries["!cols"] = [
+        { wch: 20 }, { wch: 16 }, { wch: 38 }, { wch: 12 }, { wch: 10 }, { wch: 24 }, { wch: 26 }, { wch: 28 }, { wch: 52 }
+      ];
+      XLSX.utils.book_append_sheet(wb, wsDeliveries, "Entregas_Panol");
+
+      const allRows = state.logs.map(l => ({
+        "Fecha y Hora": l.ts || "",
+        "Módulo": l.module || "",
+        "Tipo": isPanolDeliveryLog(l) ? "Entrega de Pañol" : "Movimiento / Evento",
+        "Detalle": l.detail || "",
+        "Usuario": l.user || ""
+      }));
+      const wsAll = XLSX.utils.json_to_sheet(
+        allRows.length > 0
+          ? allRows
+          : [{ "Fecha y Hora": "", "Módulo": "", "Tipo": "", "Detalle": "", "Usuario": "" }]
+      );
+      wsAll["!cols"] = [{ wch: 20 }, { wch: 16 }, { wch: 22 }, { wch: 56 }, { wch: 28 }];
+      XLSX.utils.book_append_sheet(wb, wsAll, "Historial_Trazabilidad");
+
+      const fileName = "Trazabilidad_y_Entregas_Panol_LG_Servicios_" + new Date().toISOString().slice(0, 10) + ".xlsx";
+      XLSX.writeFile(wb, fileName);
+      addLog("Trazabilidad", "Exportación a Excel (" + fileName + ") con " + deliveryRows.length + " entregas de pañol");
+      saveState();
+      render();
+    }
+
     function detectChecklistTypeFromUnit(unitName) {
       const u = normalizePanolKey(unitName);
       if (u.includes("hilux") || u.includes("toyota")) return "hilux2023";
@@ -1289,7 +1373,8 @@
               if (Number(item.stock) < qty) { alert("Stock insuficiente."); return; }
               item.stock = Number(item.stock) - qty;
             }
-            addLog("Pañol", tipo + " de " + qty + " unid. de [" + item.code + "] " + item.name + " (" + item.panol + ") - Ref: " + destino);
+            const unitLabel = item.unit || "unid.";
+            addLog("Pañol", tipo + " de " + qty + " " + unitLabel + " de [" + item.code + "] " + item.name + " (" + item.panol + ") - Ref: " + destino);
             saveState();
             render();
           };
@@ -1650,21 +1735,48 @@
       }
 
       if (activeTab === "trazabilidad") {
+        const deliveryLogs = state.logs.filter(isPanolDeliveryLog);
         container.innerHTML =
-          '<div class="glass rounded-xl p-4 space-y-2">' +
-            '<h2 class="text-sm font-bold text-amber-400">Historial Inmutable de Movimientos y Trazabilidad</h2>' +
-            '<div class="divide-y divide-slate-800 max-h-[60vh] overflow-y-auto">' +
-              state.logs.map(l =>
-                '<div class="py-2.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1">' +
-                  '<div>' +
-                    '<span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-semibold mr-2">' + escapeAttr(l.module) + '</span>' +
-                    '<span class="text-slate-200">' + escapeAttr(l.detail) + '</span>' +
-                  '</div>' +
-                  '<div class="text-[11px] text-slate-400 whitespace-nowrap">' + escapeAttr(l.ts) + ' - ' + escapeAttr(l.user) + '</div>' +
-                '</div>'
-              ).join("") +
+          '<div class="space-y-4">' +
+            '<div class="glass rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">' +
+              '<div>' +
+                '<h2 class="text-sm font-bold text-amber-400">Historial Inmutable de Movimientos y Trazabilidad</h2>' +
+                '<p class="text-xs text-slate-400">Columna exclusiva de Entregas de Pañol (' + deliveryLogs.length + ') y exportación directa a Excel (.xlsx)</p>' +
+              '</div>' +
+              '<button id="btn-export-trazabilidad-excel" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Exportar a Excel (.xlsx)</button>' +
+            '</div>' +
+            '<div class="glass rounded-xl overflow-x-auto">' +
+              '<table class="w-full text-left text-xs">' +
+                '<thead class="bg-slate-900/90 text-slate-400 uppercase border-b border-slate-800">' +
+                  '<tr>' +
+                    '<th class="p-3">MÓDULO</th>' +
+                    '<th class="p-3">ENTREGAS DE PAÑOL</th>' +
+                    '<th class="p-3">HISTORIAL GENERAL</th>' +
+                    '<th class="p-3 text-right">FECHA / USUARIO</th>' +
+                  '</tr>' +
+                '</thead>' +
+                '<tbody class="divide-y divide-slate-800/70">' +
+                  state.logs.map(l => {
+                    const isDeliv = isPanolDeliveryLog(l);
+                    return (
+                      '<tr class="hover:bg-slate-900/40">' +
+                        '<td class="p-3 whitespace-nowrap">' +
+                          '<span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-semibold">' + escapeAttr(l.module) + '</span>' +
+                        '</td>' +
+                        '<td class="p-3 font-semibold ' + (isDeliv ? "text-emerald-300" : "text-slate-600") + '">' +
+                          (isDeliv ? escapeAttr(l.detail) : "—") +
+                        '</td>' +
+                        '<td class="p-3 text-slate-200">' + escapeAttr(l.detail) + '</td>' +
+                        '<td class="p-3 text-right text-[11px] text-slate-400 whitespace-nowrap">' + escapeAttr(l.ts) + ' - ' + escapeAttr(l.user) + '</td>' +
+                      '</tr>'
+                    );
+                  }).join("") +
+                '</tbody>' +
+              '</table>' +
             '</div>' +
           '</div>';
+
+        document.getElementById("btn-export-trazabilidad-excel").onclick = exportTraceabilityExcel;
       }
 
       if (activeTab === "usuarios" && isAdmin) {
