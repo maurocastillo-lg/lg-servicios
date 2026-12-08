@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LG Servicios — Gestión Integral de Pañoles, Flota y EPP</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
@@ -40,9 +41,10 @@
 </head>
 <body class="min-h-screen bg-cover bg-center bg-fixed" id="app-body">
   <div id="app" class="min-h-screen bg-slate-950/80"></div>
+  <div id="modal-root"></div>
 
   <script>
-    const PANOLES = [
+    const DEFAULT_PANOLES = [
       "Pañol 1 - Central",
       "Pañol 2 - Taller Mecánico",
       "Pañol 3 - Herramientas Especiales",
@@ -53,6 +55,8 @@
     ];
 
     const DEFAULT_STATE = {
+      panoles: [...DEFAULT_PANOLES],
+      fleetSectionTitle: "Flota y Maquinaria",
       users: [
         { id: "admin1", name: "Mauro Castillo LG", role: "admin", roleLabel: "Administrador Principal", password: "123", active: true },
         { id: "admin2", name: "Administrador Secundario LG", role: "admin", roleLabel: "Administrador Secundario", password: "123", active: true },
@@ -60,20 +64,20 @@
         { id: "operador2", name: "Carlos Gómez (Flota)", role: "operador", roleLabel: "Operador Flota", password: "123", active: true }
       ],
       inventory: [
-        { id: "ITM-001", panol: "Pañol 1 - Central", name: "Filtro de Aceite Motor 15W40", code: "FLT-1540", stock: 24, minStock: 6, unit: "unid." },
-        { id: "ITM-002", panol: "Pañol 3 - Herramientas Especiales", name: "Torquímetro 1/2'' 40-200 Nm", code: "TRQ-200", stock: 3, minStock: 2, unit: "unid." },
-        { id: "ITM-003", panol: "Pañol 4 - Lubricentro", name: "Aceite Hidráulico ISO VG 68 (Balde 20L)", code: "HID-6820", stock: 12, minStock: 4, unit: "baldes" },
-        { id: "ITM-004", panol: "Pañol 2 - Taller Mecánico", name: "Juego Llaves Combinadas Milimétricas", code: "LLV-0832", stock: 5, minStock: 2, unit: "juegos" },
-        { id: "ITM-005", panol: "Pañol 5 - Hidráulica y Mangueras", name: "Manguera Alta Presión 1/2'' R2", code: "MNG-R212", stock: 30, minStock: 10, unit: "mts" }
+        { id: "ITM-001", panol: "Pañol 1 - Central", name: "Filtro de Aceite Motor 15W40", code: "FLT-1540", stock: 24, minStock: 6, unit: "unid.", image: "", pdf: null },
+        { id: "ITM-002", panol: "Pañol 3 - Herramientas Especiales", name: "Torquímetro 1/2'' 40-200 Nm", code: "TRQ-200", stock: 3, minStock: 2, unit: "unid.", image: "", pdf: null },
+        { id: "ITM-003", panol: "Pañol 4 - Lubricentro", name: "Aceite Hidráulico ISO VG 68 (Balde 20L)", code: "HID-6820", stock: 12, minStock: 4, unit: "baldes", image: "", pdf: null },
+        { id: "ITM-004", panol: "Pañol 2 - Taller Mecánico", name: "Juego Llaves Combinadas Milimétricas", code: "LLV-0832", stock: 5, minStock: 2, unit: "juegos", image: "", pdf: null },
+        { id: "ITM-005", panol: "Pañol 5 - Hidráulica y Mangueras", name: "Manguera Alta Presión 1/2'' R2", code: "MNG-R212", stock: 30, minStock: 10, unit: "mts", image: "", pdf: null }
       ],
       fleet: [
-        { id: "FLT-01", unit: "Manipulador Merlo 120.10", plate: "EQ-101", hours: 3420, status: "Operativo", lastCheck: "2026-12-04", notes: "Niveles y neumáticos OK" },
-        { id: "FLT-02", unit: "Retroexcavadora John Deere 310P", plate: "EQ-102", hours: 5180, status: "Operativo", lastCheck: "2026-12-03", notes: "Engrase general realizado" },
-        { id: "FLT-03", unit: "Grúa Tadano GT 600 EX", plate: "EQ-103", hours: 4890, status: "En Mantenimiento", lastCheck: "2026-12-04", notes: "Revisión sistema hidráulico" }
+        { id: "FLT-01", unit: "Manipulador Merlo 120.10", plate: "EQ-101", hours: 3420, status: "Operativo", lastCheck: "2026-12-04", notes: "Niveles y neumáticos OK", photo: "", docs: [] },
+        { id: "FLT-02", unit: "Retroexcavadora John Deere 310P", plate: "EQ-102", hours: 5180, status: "Operativo", lastCheck: "2026-12-03", notes: "Engrase general realizado", photo: "", docs: [] },
+        { id: "FLT-03", unit: "Grúa Tadano GT 600 EX", plate: "EQ-103", hours: 4890, status: "En Mantenimiento", lastCheck: "2026-12-04", notes: "Revisión sistema hidráulico", photo: "", docs: [] }
       ],
       epp: [
-        { id: "EPP-01", worker: "Juan Pérez", item: "Botines de Seguridad Punta Acero", qty: 1, date: "2026-12-01", deliveredBy: "Mauro Castillo LG (admin1)" },
-        { id: "EPP-02", worker: "Carlos Gómez", item: "Guantes Anticorte + Protección Auditiva", qty: 2, date: "2026-12-02", deliveredBy: "Mauro Castillo LG (admin1)" }
+        { id: "EPP-01", worker: "Juan Pérez", item: "Botines de Seguridad Punta Acero", qty: 1, date: "2026-12-01", deliveredBy: "Mauro Castillo LG (admin1)", doc: null },
+        { id: "EPP-02", worker: "Carlos Gómez", item: "Guantes Anticorte + Protección Auditiva", qty: 2, date: "2026-12-02", deliveredBy: "Mauro Castillo LG (admin1)", doc: null }
       ],
       logs: [
         { id: "LOG-1", ts: "04/12/2026 08:30", user: "Mauro Castillo LG (admin1)", module: "Sistema", detail: "Inicialización del sistema LG Servicios con sincronización Firebase" }
@@ -111,13 +115,41 @@
       return Array.isArray(fallback) ? fallback.map(x => ({ ...x })) : [];
     }
 
+    function normalizePanoles(rawPanoles) {
+      const arr = Array.isArray(rawPanoles)
+        ? rawPanoles
+        : (rawPanoles && typeof rawPanoles === "object" ? Object.values(rawPanoles) : []);
+      const clean = arr.map(p => String(p || "").trim()).filter(Boolean);
+      if (clean.length === 7) return clean;
+      const merged = [...DEFAULT_PANOLES];
+      clean.forEach((p, idx) => { if (idx < 7) merged[idx] = p; });
+      return merged;
+    }
+
     function normalizeState(raw) {
       const base = raw && typeof raw === "object" ? raw : {};
+      const panoles = normalizePanoles(base.panoles);
+      const inventory = normalizeArray(base.inventory, DEFAULT_STATE.inventory).map(i => ({
+        ...i,
+        image: typeof i.image === "string" ? i.image : "",
+        pdf: i.pdf && typeof i.pdf === "object" ? i.pdf : null
+      }));
+      const fleet = normalizeArray(base.fleet, DEFAULT_STATE.fleet).map(f => ({
+        ...f,
+        photo: typeof f.photo === "string" ? f.photo : "",
+        docs: Array.isArray(f.docs) ? f.docs : (f.docs && typeof f.docs === "object" ? Object.values(f.docs) : [])
+      }));
+      const epp = normalizeArray(base.epp, DEFAULT_STATE.epp).map(e => ({
+        ...e,
+        doc: e.doc && typeof e.doc === "object" ? e.doc : null
+      }));
       return {
+        panoles,
+        fleetSectionTitle: typeof base.fleetSectionTitle === "string" && base.fleetSectionTitle.trim() ? base.fleetSectionTitle.trim() : "Flota y Maquinaria",
         users: normalizeUsers(base.users),
-        inventory: normalizeArray(base.inventory, DEFAULT_STATE.inventory),
-        fleet: normalizeArray(base.fleet, DEFAULT_STATE.fleet),
-        epp: normalizeArray(base.epp, DEFAULT_STATE.epp),
+        inventory,
+        fleet,
+        epp,
         logs: normalizeArray(base.logs, DEFAULT_STATE.logs),
         bgImage: typeof base.bgImage === "string" ? base.bgImage : ""
       };
@@ -125,24 +157,29 @@
 
     function loadLocalState() {
       try {
-        const raw = localStorage.getItem("lg_servicios_state_v2");
-        if (raw) {
-          return normalizeState(JSON.parse(raw));
-        }
+        const raw = localStorage.getItem("lg_servicios_state_v3") || localStorage.getItem("lg_servicios_state_v2");
+        if (raw) return normalizeState(JSON.parse(raw));
       } catch (e) {}
       return normalizeState(DEFAULT_STATE);
     }
 
     function saveState(skipCloud = false) {
       state = normalizeState(state);
-      localStorage.setItem("lg_servicios_state_v2", JSON.stringify(state));
+      try {
+        localStorage.setItem("lg_servicios_state_v3", JSON.stringify(state));
+      } catch (e) {
+        console.warn("Almacenamiento local lleno, sincronizando con Firebase:", e);
+      }
       if (state.bgImage) {
         document.getElementById("app-body").style.backgroundImage = `url('${state.bgImage}')`;
       } else {
         document.getElementById("app-body").style.backgroundImage = "";
       }
       if (!skipCloud && window._fbDb && window._fbRef && window._fbSet && !isRemoteUpdate) {
-        window._fbSet(window._fbRef, state).catch(err => console.error("Error guardando en Firebase:", err));
+        window._fbSet(window._fbRef, state).catch(err => {
+          console.error("Error guardando en Firebase:", err);
+          alert("Aviso: el archivo adjunto es muy pesado para la nube. Probá con una imagen más liviana o PDF menor a 2 MB.");
+        });
       }
     }
 
@@ -152,6 +189,64 @@
       const who = currentUser ? `${currentUser.name} (${currentUser.id})` : "Sistema";
       state.logs.unshift({ id: "LOG-" + Date.now(), ts, user: who, module, detail });
       if (state.logs.length > 300) state.logs.pop();
+    }
+
+    function compressImageFile(file, maxW = 900, quality = 0.72) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxW / img.width);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", quality));
+          };
+          img.onerror = () => resolve(e.target.result);
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function readFileAsDataURL(file) {
+      return new Promise((resolve, reject) => {
+        if (file.size > 3 * 1024 * 1024) {
+          alert("El archivo supera los 3 MB. Para sincronizar rápido en tiempo real, usá archivos de hasta 3 MB.");
+        }
+        const reader = new FileReader();
+        reader.onload = (e) => resolve(e.target.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function openPreviewModal(title, dataUrl, isPdf = false, fileName = "archivo") {
+      const modalRoot = document.getElementById("modal-root");
+      modalRoot.innerHTML = `
+        <div class="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">
+          <div class="glass rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
+              <div class="font-bold text-sm text-white truncate">${title}</div>
+              <div class="flex items-center gap-2">
+                <a href="${dataUrl}" download="${fileName}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Descargar</a>
+                <button id="close-preview-modal" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">Cerrar ✕</button>
+              </div>
+            </div>
+            <div class="p-4 overflow-auto flex-1 flex items-center justify-center bg-slate-950/60">
+              ${isPdf
+                ? `<iframe src="${dataUrl}" class="w-full h-[70vh] rounded-lg border border-slate-800 bg-white"></iframe>`
+                : `<img src="${dataUrl}" alt="${title}" class="max-h-[72vh] max-w-full rounded-lg object-contain" />`
+              }
+            </div>
+          </div>
+        </div>
+      `;
+      document.getElementById("close-preview-modal").onclick = () => { modalRoot.innerHTML = ""; };
     }
 
     function initFirebaseSync() {
@@ -236,6 +331,69 @@
         }
       };
       reader.readAsText(file);
+    }
+
+    function handleExcelImport(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (typeof XLSX === "undefined") {
+        alert("No se pudo cargar el lector de Excel. Verificá tu conexión a internet.");
+        return;
+      }
+      const targetPanol = document.getElementById("excel-target-panol").value;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+          if (!rows.length) {
+            alert("La planilla está vacía.");
+            return;
+          }
+          let added = 0;
+          rows.forEach((r, idx) => {
+            const keys = Object.keys(r);
+            const findVal = (candidates) => {
+              const foundKey = keys.find(k => candidates.some(c => k.toLowerCase().includes(c)));
+              return foundKey ? r[foundKey] : "";
+            };
+            const name = String(findVal(["descrip", "art", "nombre", "item", "producto", "detalle", "herramienta", "repuesto"]) || "").trim();
+            if (!name) return;
+            const code = String(findVal(["cod", "sku", "id", "ref"]) || `IMP-${Date.now().toString().slice(-4)}-${idx + 1}`).trim();
+            const stockRaw = Number(findVal(["stock", "cant", "exist", "saldo", "unidades"]));
+            const stock = isNaN(stockRaw) ? 0 : stockRaw;
+            const minRaw = Number(findVal(["min", "alerta"]));
+            const minStock = isNaN(minRaw) || minRaw <= 0 ? 2 : minRaw;
+            const unit = String(findVal(["unid", "medida", "u.m"]) || "unid.").trim() || "unid.";
+
+            state.inventory.unshift({
+              id: "ITM-" + Date.now() + "-" + idx,
+              panol: targetPanol,
+              code,
+              name,
+              stock,
+              minStock,
+              unit,
+              image: "",
+              pdf: null
+            });
+            added++;
+          });
+          if (added === 0) {
+            alert("No se encontraron filas con descripción/artículo válido en el archivo.");
+            return;
+          }
+          addLog("Pañol", `Importación Excel (${file.name}): ${added} artículos cargados en ${targetPanol}`);
+          saveState();
+          render();
+          alert(`Se importaron ${added} artículos en "${targetPanol}".`);
+        } catch (err) {
+          console.error(err);
+          alert("Error al leer el archivo Excel/CSV.");
+        }
+      };
+      reader.readAsArrayBuffer(file);
     }
 
     function render() {
@@ -336,7 +494,7 @@
               <div class="text-2xl font-black ${lowStockCount > 0 ? 'text-rose-400' : 'text-emerald-400'} mt-1">${lowStockCount}</div>
             </div>
             <div class="glass rounded-xl p-3">
-              <div class="text-[11px] text-slate-400 uppercase font-semibold">Flota Operativa</div>
+              <div class="text-[11px] text-slate-400 uppercase font-semibold">${state.fleetSectionTitle} · Operativa</div>
               <div class="text-2xl font-black text-amber-400 mt-1">${opFleet} / ${state.fleet.length}</div>
             </div>
             <div class="glass rounded-xl p-3">
@@ -347,7 +505,7 @@
 
           <div class="flex flex-wrap gap-2">
             <button data-tab="panoles" class="px-3.5 py-2 rounded-lg text-xs font-semibold ${activeTab === 'panoles' ? 'tab-active' : 'glass text-slate-300'}">Pañoles (7)</button>
-            <button data-tab="flota" class="px-3.5 py-2 rounded-lg text-xs font-semibold ${activeTab === 'flota' ? 'tab-active' : 'glass text-slate-300'}">Flota y Maquinaria</button>
+            <button data-tab="flota" class="px-3.5 py-2 rounded-lg text-xs font-semibold ${activeTab === 'flota' ? 'tab-active' : 'glass text-slate-300'}">${state.fleetSectionTitle}</button>
             <button data-tab="epp" class="px-3.5 py-2 rounded-lg text-xs font-semibold ${activeTab === 'epp' ? 'tab-active' : 'glass text-slate-300'}">Seguridad / EPP</button>
             <button data-tab="trazabilidad" class="px-3.5 py-2 rounded-lg text-xs font-semibold ${activeTab === 'trazabilidad' ? 'tab-active' : 'glass text-slate-300'}">Trazabilidad (${state.logs.length})</button>
             ${isAdmin ? `<button data-tab="usuarios" class="px-3.5 py-2 rounded-lg text-xs font-semibold ${activeTab === 'usuarios' ? 'tab-active' : 'glass text-slate-300'}">Usuarios y Config</button>` : ""}
@@ -379,17 +537,33 @@
         container.innerHTML = `
           <div class="space-y-4">
             <div class="glass rounded-xl p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-bold text-amber-400 uppercase">Importar Stock desde Excel / CSV:</span>
+                  <select id="excel-target-panol" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
+                    ${state.panoles.map(p => `<option value="${p}" ${selectedPanol === p ? 'selected' : ''}>${p}</option>`).join("")}
+                  </select>
+                  <label class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">
+                    📂 Cargar Archivo Excel (.xlsx / .csv)
+                    <input id="input-excel-panol" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+                  </label>
+                </div>
+                <button id="btn-rename-panol" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-semibold">
+                  ✏️ Editar Nombre de Pañol
+                </button>
+              </div>
+
               <div class="flex flex-wrap gap-2">
                 <select id="filter-panol" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
                   <option value="TODOS" ${selectedPanol === 'TODOS' ? 'selected' : ''}>Todos los Pañoles (7)</option>
-                  ${PANOLES.map(p => `<option value="${p}" ${selectedPanol === p ? 'selected' : ''}>${p}</option>`).join("")}
+                  ${state.panoles.map(p => `<option value="${p}" ${selectedPanol === p ? 'selected' : ''}>${p}</option>`).join("")}
                 </select>
                 <input id="search-inv" type="text" value="${searchTerm}" placeholder="Buscar artículo o código..." class="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />
               </div>
 
               <form id="form-add-item" class="grid grid-cols-1 sm:grid-cols-6 gap-2 pt-2 border-t border-slate-800">
                 <select id="new-item-panol" class="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
-                  ${PANOLES.map(p => `<option value="${p}">${p}</option>`).join("")}
+                  ${state.panoles.map(p => `<option value="${p}" ${selectedPanol === p ? 'selected' : ''}>${p}</option>`).join("")}
                 </select>
                 <input id="new-item-code" type="text" placeholder="Código" class="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />
                 <input id="new-item-name" type="text" placeholder="Descripción del repuesto/herramienta" class="sm:col-span-2 px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />
@@ -402,9 +576,11 @@
               <table class="w-full text-left text-xs">
                 <thead class="bg-slate-900/90 text-slate-400 uppercase border-b border-slate-800">
                   <tr>
+                    <th class="p-3">Foto</th>
                     <th class="p-3">Pañol</th>
                     <th class="p-3">Código</th>
                     <th class="p-3">Artículo</th>
+                    <th class="p-3">Ficha / PDF</th>
                     <th class="p-3">Stock</th>
                     <th class="p-3 text-right">Movimientos</th>
                   </tr>
@@ -412,15 +588,39 @@
                 <tbody class="divide-y divide-slate-800/70">
                   ${filtered.map(item => `
                     <tr class="hover:bg-slate-900/40">
+                      <td class="p-3">
+                        <div class="flex items-center gap-1.5">
+                          ${item.image
+                            ? `<img src="${item.image}" data-view-img="${item.id}" class="w-10 h-10 rounded object-cover border border-slate-700 cursor-pointer" title="Clic para ampliar" />`
+                            : `<div class="w-10 h-10 rounded bg-slate-900 border border-slate-800 flex items-center justify-center text-[10px] text-slate-500">Sin foto</div>`
+                          }
+                          <label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]" title="Subir imagen en cualquier formato">
+                            📷
+                            <input type="file" accept="image/*" data-upload-item-img="${item.id}" class="hidden" />
+                          </label>
+                        </div>
+                      </td>
                       <td class="p-3 text-slate-300">${item.panol}</td>
                       <td class="p-3 font-mono text-amber-400">${item.code}</td>
                       <td class="p-3 font-semibold text-white">${item.name}</td>
+                      <td class="p-3">
+                        <div class="flex items-center gap-1.5">
+                          ${item.pdf
+                            ? `<button data-view-item-pdf="${item.id}" class="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 font-semibold text-[11px]">📄 Ver PDF</button>`
+                            : `<span class="text-slate-500 text-[11px]">Sin PDF</span>`
+                          }
+                          <label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]" title="Adjuntar PDF">
+                            📎 PDF
+                            <input type="file" accept="application/pdf,.pdf" data-upload-item-pdf="${item.id}" class="hidden" />
+                          </label>
+                        </div>
+                      </td>
                       <td class="p-3">
                         <span class="px-2 py-0.5 rounded font-bold ${Number(item.stock) <= Number(item.minStock) ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}">
                           ${item.stock} ${item.unit || 'unid.'}
                         </span>
                       </td>
-                      <td class="p-3 text-right space-x-1">
+                      <td class="p-3 text-right space-x-1 whitespace-nowrap">
                         <button data-mov="in" data-id="${item.id}" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">+ Ingreso</button>
                         <button data-mov="out" data-id="${item.id}" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">- Egreso</button>
                         ${isAdmin ? `<button data-del-item="${item.id}" class="px-2 py-1 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200">✕</button>` : ""}
@@ -433,19 +633,81 @@
           </div>
         `;
 
+        document.getElementById("input-excel-panol").onchange = handleExcelImport;
+
+        document.getElementById("btn-rename-panol").onclick = () => {
+          const listText = state.panoles.map((p, i) => `${i + 1}. ${p}`).join("\n");
+          const numStr = prompt(`¿Qué número de Pañol (1 al 7) querés renombrar?\n\n${listText}`, "1");
+          const idx = Number(numStr) - 1;
+          if (isNaN(idx) || idx < 0 || idx >= state.panoles.length) return;
+          const oldName = state.panoles[idx];
+          const newName = prompt(`Nuevo nombre para "${oldName}":`, oldName);
+          if (!newName || !newName.trim() || newName.trim() === oldName) return;
+          const cleanNew = newName.trim();
+          state.panoles[idx] = cleanNew;
+          state.inventory.forEach(it => { if (it.panol === oldName) it.panol = cleanNew; });
+          if (selectedPanol === oldName) selectedPanol = cleanNew;
+          addLog("Pañol", `Renombrado de pañol "${oldName}" a "${cleanNew}"`);
+          saveState();
+          render();
+        };
+
         document.getElementById("filter-panol").onchange = (e) => { selectedPanol = e.target.value; renderTabContent(); };
         document.getElementById("search-inv").oninput = (e) => { searchTerm = e.target.value; renderTabContent(); };
+
         document.getElementById("form-add-item").onsubmit = (e) => {
           e.preventDefault();
           const panol = document.getElementById("new-item-panol").value;
           const code = document.getElementById("new-item-code").value.trim();
           const name = document.getElementById("new-item-name").value.trim();
           const stock = Number(document.getElementById("new-item-stock").value);
-          state.inventory.unshift({ id: "ITM-" + Date.now(), panol, code, name, stock, minStock: 2, unit: "unid." });
+          state.inventory.unshift({ id: "ITM-" + Date.now(), panol, code, name, stock, minStock: 2, unit: "unid.", image: "", pdf: null });
           addLog("Pañol", `Alta de ítem [${code}] ${name} (${stock} unid.) en ${panol}`);
           saveState();
           render();
         };
+
+        document.querySelectorAll("[data-upload-item-img]").forEach(inp => {
+          inp.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const item = state.inventory.find(x => x.id === inp.dataset.uploadItemImg);
+            if (!item) return;
+            item.image = await compressImageFile(file);
+            addLog("Pañol", `Foto cargada en artículo [${item.code}] ${item.name}`);
+            saveState();
+            render();
+          };
+        });
+
+        document.querySelectorAll("[data-view-img]").forEach(img => {
+          img.onclick = () => {
+            const item = state.inventory.find(x => x.id === img.dataset.viewImg);
+            if (item && item.image) openPreviewModal(`${item.code} - ${item.name}`, item.image, false, `${item.code}.jpg`);
+          };
+        });
+
+        document.querySelectorAll("[data-upload-item-pdf]").forEach(inp => {
+          inp.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const item = state.inventory.find(x => x.id === inp.dataset.uploadItemPdf);
+            if (!item) return;
+            const dataUrl = await readFileAsDataURL(file);
+            item.pdf = { name: file.name, dataUrl };
+            addLog("Pañol", `PDF "${file.name}" adjuntado en [${item.code}] ${item.name}`);
+            saveState();
+            render();
+          };
+        });
+
+        document.querySelectorAll("[data-view-item-pdf]").forEach(btn => {
+          btn.onclick = () => {
+            const item = state.inventory.find(x => x.id === btn.dataset.viewItemPdf);
+            if (item && item.pdf) openPreviewModal(item.pdf.name || `${item.code}.pdf`, item.pdf.dataUrl, true, item.pdf.name || `${item.code}.pdf`);
+          };
+        });
+
         document.querySelectorAll("[data-mov]").forEach(btn => {
           btn.onclick = () => {
             const item = state.inventory.find(x => x.id === btn.dataset.id);
@@ -466,6 +728,7 @@
             render();
           };
         });
+
         document.querySelectorAll("[data-del-item]").forEach(btn => {
           btn.onclick = () => {
             if (!confirm("¿Eliminar este artículo del inventario?")) return;
@@ -483,6 +746,16 @@
       if (activeTab === "flota") {
         container.innerHTML = `
           <div class="space-y-4">
+            <div class="glass rounded-xl p-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-bold text-white">${state.fleetSectionTitle}</h2>
+                <p class="text-xs text-slate-400">Gestión de unidades, fotos de equipos y documentación digital (imágenes y PDF)</p>
+              </div>
+              <button id="btn-rename-fleet-title" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-semibold">
+                ✏️ Cambiar Nombre de Sección
+              </button>
+            </div>
+
             <form id="form-add-fleet" class="glass rounded-xl p-4 grid grid-cols-1 sm:grid-cols-5 gap-2">
               <input id="fl-unit" type="text" placeholder="Equipo (Ej: Grúa Zoomlion ZMC85)" class="sm:col-span-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />
               <input id="fl-plate" type="text" placeholder="Interno / Dominio" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />
@@ -490,36 +763,156 @@
               <button type="submit" class="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">+ Registrar Equipo</button>
             </form>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               ${state.fleet.map(eq => `
-                <div class="glass rounded-xl p-4 space-y-2">
-                  <div class="flex items-start justify-between">
-                    <div>
-                      <div class="font-bold text-sm text-white">${eq.unit}</div>
-                      <div class="text-xs text-amber-400 font-mono">Interno: ${eq.plate} · Horómetro: ${eq.hours} hs</div>
+                <div class="glass rounded-xl p-4 space-y-3">
+                  <div class="flex items-start gap-3">
+                    <div class="shrink-0">
+                      ${eq.photo
+                        ? `<img src="${eq.photo}" data-view-fleet-photo="${eq.id}" class="w-20 h-20 rounded-xl object-cover border border-slate-700 cursor-pointer" title="Clic para ampliar foto" />`
+                        : `<div class="w-20 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[11px] text-slate-500 text-center p-1">Sin foto equipo</div>`
+                      }
+                      <label class="mt-1.5 block text-center px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px] font-semibold">
+                        📷 Foto
+                        <input type="file" accept="image/*" data-upload-fleet-photo="${eq.id}" class="hidden" />
+                      </label>
                     </div>
-                    <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${eq.status === 'Operativo' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${eq.status}</span>
+
+                    <div class="flex-1 min-w-0 space-y-1">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="font-bold text-sm text-white truncate">${eq.unit}</div>
+                        <span class="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${eq.status === 'Operativo' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${eq.status}</span>
+                      </div>
+                      <div class="text-xs text-amber-400 font-mono">Interno: ${eq.plate} · Horómetro: ${eq.hours} hs</div>
+                      <p class="text-xs text-slate-300">Último control (${eq.lastCheck}): ${eq.notes}</p>
+                    </div>
                   </div>
-                  <p class="text-xs text-slate-300">Último control (${eq.lastCheck}): ${eq.notes}</p>
-                  <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-800">
+
+                  <div class="bg-slate-900/70 rounded-lg p-2.5 border border-slate-800 space-y-2">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[11px] font-bold text-slate-300 uppercase">Documentos del Equipo (${(eq.docs || []).length})</span>
+                      <label class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer">
+                        + Subir Doc (Img / PDF)
+                        <input type="file" accept="image/*,application/pdf,.pdf" data-upload-fleet-doc="${eq.id}" class="hidden" />
+                      </label>
+                    </div>
+                    ${(eq.docs && eq.docs.length)
+                      ? `<div class="flex flex-wrap gap-1.5">
+                          ${eq.docs.map((d, dIdx) => `
+                            <div class="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-800 border border-slate-700 text-[11px]">
+                              <button data-open-fleet-doc="${eq.id}" data-doc-idx="${dIdx}" class="text-sky-300 hover:underline font-medium">
+                                ${d.isPdf ? '📄' : '🖼️'} ${d.name}
+                              </button>
+                              <button data-del-fleet-doc="${eq.id}" data-doc-idx="${dIdx}" class="text-rose-400 hover:text-rose-300 ml-1">✕</button>
+                            </div>
+                          `).join("")}
+                        </div>`
+                      : `<p class="text-[11px] text-slate-500">Sin documentos adjuntos (cédula, seguro, VTV, certificaciones).</p>`
+                    }
+                  </div>
+
+                  <div class="flex flex-wrap gap-2 pt-1 border-t border-slate-800">
                     <button data-check-fleet="${eq.id}" class="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">Actualizar Checklist / Horas</button>
                     <button data-toggle-fleet="${eq.id}" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs">Cambiar Estado</button>
+                    <button data-rename-fleet="${eq.id}" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs">✏️ Editar Nombre</button>
                   </div>
                 </div>
               `).join("")}
             </div>
           </div>
         `;
+
+        document.getElementById("btn-rename-fleet-title").onclick = () => {
+          const nuevo = prompt("Nuevo nombre para la sección de Flota:", state.fleetSectionTitle);
+          if (!nuevo || !nuevo.trim()) return;
+          state.fleetSectionTitle = nuevo.trim();
+          addLog("Flota", `Sección renombrada a "${state.fleetSectionTitle}"`);
+          saveState();
+          render();
+        };
+
         document.getElementById("form-add-fleet").onsubmit = (e) => {
           e.preventDefault();
           const unit = document.getElementById("fl-unit").value.trim();
           const plate = document.getElementById("fl-plate").value.trim();
           const hours = Number(document.getElementById("fl-hours").value);
-          state.fleet.unshift({ id: "FLT-" + Date.now(), unit, plate, hours, status: "Operativo", lastCheck: new Date().toISOString().slice(0,10), notes: "Alta inicial" });
+          state.fleet.unshift({ id: "FLT-" + Date.now(), unit, plate, hours, status: "Operativo", lastCheck: new Date().toISOString().slice(0,10), notes: "Alta inicial", photo: "", docs: [] });
           addLog("Flota", `Alta de equipo ${unit} (${plate}) con ${hours} hs`);
           saveState();
           render();
         };
+
+        document.querySelectorAll("[data-upload-fleet-photo]").forEach(inp => {
+          inp.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const eq = state.fleet.find(x => x.id === inp.dataset.uploadFleetPhoto);
+            if (!eq) return;
+            eq.photo = await compressImageFile(file);
+            addLog("Flota", `Foto cargada en equipo ${eq.unit} (${eq.plate})`);
+            saveState();
+            render();
+          };
+        });
+
+        document.querySelectorAll("[data-view-fleet-photo]").forEach(img => {
+          img.onclick = () => {
+            const eq = state.fleet.find(x => x.id === img.dataset.viewFleetPhoto);
+            if (eq && eq.photo) openPreviewModal(`${eq.unit} (${eq.plate})`, eq.photo, false, `${eq.plate}.jpg`);
+          };
+        });
+
+        document.querySelectorAll("[data-upload-fleet-doc]").forEach(inp => {
+          inp.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const eq = state.fleet.find(x => x.id === inp.dataset.uploadFleetDoc);
+            if (!eq) return;
+            const label = prompt("Nombre del documento (ej: Seguro, Cédula, VTV, Certificación):", file.name) || file.name;
+            const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+            const dataUrl = isPdf ? await readFileAsDataURL(file) : await compressImageFile(file, 1200, 0.78);
+            if (!Array.isArray(eq.docs)) eq.docs = [];
+            eq.docs.push({ name: label.trim(), isPdf, dataUrl });
+            addLog("Flota", `Documento "${label.trim()}" cargado en ${eq.unit} (${eq.plate})`);
+            saveState();
+            render();
+          };
+        });
+
+        document.querySelectorAll("[data-open-fleet-doc]").forEach(btn => {
+          btn.onclick = () => {
+            const eq = state.fleet.find(x => x.id === btn.dataset.openFleetDoc);
+            const doc = eq && eq.docs ? eq.docs[Number(btn.dataset.docIdx)] : null;
+            if (doc) openPreviewModal(`${eq.unit} · ${doc.name}`, doc.dataUrl, doc.isPdf, doc.name);
+          };
+        });
+
+        document.querySelectorAll("[data-del-fleet-doc]").forEach(btn => {
+          btn.onclick = () => {
+            if (!confirm("¿Eliminar este documento del equipo?")) return;
+            const eq = state.fleet.find(x => x.id === btn.dataset.delFleetDoc);
+            if (!eq || !eq.docs) return;
+            const removed = eq.docs.splice(Number(btn.dataset.docIdx), 1)[0];
+            if (removed) addLog("Flota", `Documento "${removed.name}" eliminado de ${eq.unit}`);
+            saveState();
+            render();
+          };
+        });
+
+        document.querySelectorAll("[data-rename-fleet]").forEach(btn => {
+          btn.onclick = () => {
+            const eq = state.fleet.find(x => x.id === btn.dataset.renameFleet);
+            if (!eq) return;
+            const nuevo = prompt("Nuevo nombre del equipo:", eq.unit);
+            if (!nuevo || !nuevo.trim()) return;
+            const viejo = eq.unit;
+            eq.unit = nuevo.trim();
+            addLog("Flota", `Equipo renombrado de "${viejo}" a "${eq.unit}" (${eq.plate})`);
+            saveState();
+            render();
+          };
+        });
+
         document.querySelectorAll("[data-check-fleet]").forEach(btn => {
           btn.onclick = () => {
             const eq = state.fleet.find(x => x.id === btn.dataset.checkFleet);
@@ -535,6 +928,7 @@
             render();
           };
         });
+
         document.querySelectorAll("[data-toggle-fleet]").forEach(btn => {
           btn.onclick = () => {
             const eq = state.fleet.find(x => x.id === btn.dataset.toggleFleet);
@@ -564,7 +958,9 @@
                     <th class="p-3">Operario</th>
                     <th class="p-3">Elemento EPP</th>
                     <th class="p-3">Cant.</th>
+                    <th class="p-3">Planilla Firmada</th>
                     <th class="p-3">Entregado por</th>
+                    <th class="p-3 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800/70">
@@ -574,7 +970,22 @@
                       <td class="p-3 font-semibold text-white">${e.worker}</td>
                       <td class="p-3 text-slate-200">${e.item}</td>
                       <td class="p-3 text-amber-400 font-bold">${e.qty}</td>
+                      <td class="p-3">
+                        <div class="flex items-center gap-1.5">
+                          ${e.doc
+                            ? `<button data-view-epp-doc="${e.id}" class="px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 text-[11px] font-semibold">📎 Ver Constancia</button>`
+                            : `<span class="text-slate-500 text-[11px]">Sin adjunto</span>`
+                          }
+                          <label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]">
+                            + Subir
+                            <input type="file" accept="image/*,application/pdf,.pdf" data-upload-epp-doc="${e.id}" class="hidden" />
+                          </label>
+                        </div>
+                      </td>
                       <td class="p-3 text-slate-400">${e.deliveredBy}</td>
+                      <td class="p-3 text-right">
+                        <button data-del-epp="${e.id}" class="px-2.5 py-1 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200 font-bold" title="Eliminar registro EPP">✕ Eliminar</button>
+                      </td>
                     </tr>
                   `).join("")}
                 </tbody>
@@ -582,6 +993,7 @@
             </div>
           </div>
         `;
+
         document.getElementById("form-add-epp").onsubmit = (e) => {
           e.preventDefault();
           const worker = document.getElementById("epp-worker").value.trim();
@@ -589,11 +1001,46 @@
           const qty = Number(document.getElementById("epp-qty").value);
           const date = new Date().toISOString().slice(0,10);
           const deliveredBy = `${currentUser.name} (${currentUser.id})`;
-          state.epp.unshift({ id: "EPP-" + Date.now(), worker, item, qty, date, deliveredBy });
+          state.epp.unshift({ id: "EPP-" + Date.now(), worker, item, qty, date, deliveredBy, doc: null });
           addLog("EPP", `Entrega de ${qty}x ${item} a ${worker}`);
           saveState();
           render();
         };
+
+        document.querySelectorAll("[data-upload-epp-doc]").forEach(inp => {
+          inp.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const rec = state.epp.find(x => x.id === inp.dataset.uploadEppDoc);
+            if (!rec) return;
+            const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+            const dataUrl = isPdf ? await readFileAsDataURL(file) : await compressImageFile(file, 1200, 0.78);
+            rec.doc = { name: file.name, isPdf, dataUrl };
+            addLog("EPP", `Constancia "${file.name}" adjuntada en entrega EPP de ${rec.worker}`);
+            saveState();
+            render();
+          };
+        });
+
+        document.querySelectorAll("[data-view-epp-doc]").forEach(btn => {
+          btn.onclick = () => {
+            const rec = state.epp.find(x => x.id === btn.dataset.viewEppDoc);
+            if (rec && rec.doc) openPreviewModal(`EPP · ${rec.worker} (${rec.doc.name})`, rec.doc.dataUrl, rec.doc.isPdf, rec.doc.name);
+          };
+        });
+
+        document.querySelectorAll("[data-del-epp]").forEach(btn => {
+          btn.onclick = () => {
+            if (!confirm("¿Eliminar este registro de entrega de EPP?")) return;
+            const idx = state.epp.findIndex(x => x.id === btn.dataset.delEpp);
+            if (idx > -1) {
+              const removed = state.epp.splice(idx, 1)[0];
+              addLog("EPP", `Eliminación de registro EPP: ${removed.qty}x ${removed.item} (${removed.worker})`);
+              saveState();
+              render();
+            }
+          };
+        });
       }
 
       if (activeTab === "trazabilidad") {
@@ -672,6 +1119,7 @@
           saveState();
           render();
         };
+
         document.querySelectorAll("[data-toggle-user]").forEach(btn => {
           btn.onclick = () => {
             const u = state.users.find(x => x.id === btn.dataset.toggleUser);
@@ -682,14 +1130,15 @@
             render();
           };
         });
+
         document.getElementById("btn-export-json").onclick = exportBackup;
         document.getElementById("input-import-json").onchange = importBackup;
-        document.getElementById("input-bg-img").onchange = (e) => {
+        document.getElementById("input-bg-img").onchange = async (e) => {
           const f = e.target.files[0];
           if (!f) return;
-          const r = new FileReader();
-          r.onload = (ev) => { state.bgImage = ev.target.result; saveState(); render(); };
-          r.readAsDataURL(f);
+          state.bgImage = await compressImageFile(f, 1400, 0.78);
+          saveState();
+          render();
         };
       }
     }
