@@ -54,6 +54,24 @@
       "Pañol 7 - Obra / Campo"
     ];
 
+    const ROLE_META = {
+      admin: { label: "Administrador", badgeClass: "bg-amber-500/20 text-amber-300" },
+      panolero: { label: "Pañolero", badgeClass: "bg-emerald-500/20 text-emerald-300" },
+      operador: { label: "Operador Pañol / Flota", badgeClass: "bg-sky-500/20 text-sky-300" },
+      solo_checklist: { label: "Operador Checklist Vehículos", badgeClass: "bg-purple-500/20 text-purple-300" }
+    };
+
+    const COMMON_CHECKLIST_TAIL = [
+      "Red de caja",
+      "Arrestallamas",
+      "Lanza de tiro",
+      "Calzas",
+      "Llave combinada 19 mm",
+      "Dos fajas de amarre con crique",
+      "Documentación obligatoria, matafuego vigente, balizas y botiquín",
+      "Limpieza interior/exterior y orden de cabina"
+    ];
+
     const CHECKLIST_TEMPLATES = {
       hilux2023: {
         label: "Checklist Pick-Up Toyota Hilux (2023+)",
@@ -74,14 +92,7 @@
           "Cinturones de seguridad, bocina, espejos y parabrisas",
           "Cámara/sensores retroceso, tablero sin testigos de falla",
           "Caja de carga, portón trasero, amarres y lona/cobertor",
-          "Red de caja",
-          "Arrestallamas",
-          "Lanza de tiro",
-          "Calzas",
-          "Llave combinada 19 mm",
-          "Dos fajas de amarre con crique",
-          "Documentación obligatoria, matafuego vigente, balizas y botiquín",
-          "Limpieza interior/exterior y orden de cabina"
+          ...COMMON_CHECKLIST_TAIL
         ]
       },
       fiorino: {
@@ -102,14 +113,7 @@
           "Mampara divisoria / sujeción de carga en furgón",
           "Cinturones de seguridad, espejos retrovisores y bocina",
           "Tablero de instrumentos sin alertas de falla",
-          "Red de caja",
-          "Arrestallamas",
-          "Lanza de tiro",
-          "Calzas",
-          "Llave combinada 19 mm",
-          "Dos fajas de amarre con crique",
-          "Documentación obligatoria, matafuego vigente, balizas y botiquín",
-          "Limpieza de cabina y compartimento de carga"
+          ...COMMON_CHECKLIST_TAIL
         ]
       },
       general: {
@@ -120,11 +124,7 @@
           "Neumáticos, ruedas y presiones",
           "Luces, alarmas sonoras/visuales y espejos",
           "Frenos, mandos y controles en cabina",
-          "Arrestallamas",
-          "Calzas",
-          "Llave combinada 19 mm",
-          "Dos fajas de amarre con crique",
-          "Elementos de seguridad, matafuego y documentación"
+          ...COMMON_CHECKLIST_TAIL
         ]
       }
     };
@@ -137,8 +137,9 @@
       users: [
         { id: "admin1", name: "Mauro Castillo LG", role: "admin", roleLabel: "Administrador Principal", password: "123", active: true },
         { id: "admin2", name: "Administrador Secundario LG", role: "admin", roleLabel: "Administrador Secundario", password: "123", active: true },
-        { id: "operador1", name: "Juan Pérez (Pañolero)", role: "operador", roleLabel: "Operador Pañol", password: "123", active: true },
-        { id: "operador2", name: "Carlos Gómez (Flota)", role: "operador", roleLabel: "Operador Flota", password: "123", active: true }
+        { id: "panolero1", name: "Pañolero General", role: "panolero", roleLabel: "Pañolero", password: "123", active: true },
+        { id: "operador1", name: "Juan Pérez (Pañolero)", role: "panolero", roleLabel: "Pañolero", password: "123", active: true },
+        { id: "operador2", name: "Carlos Gómez (Checklist Flota)", role: "solo_checklist", roleLabel: "Operador Checklist Vehículos", password: "123", active: true }
       ],
       inventory: [
         { id: "ITM-001", panol: "Pañol 1 - Central", panolIndex: 0, name: "Filtro de Aceite Motor 15W40", code: "FLT-1540", location: "Estante A1", stock: 24, minStock: 6, unit: "unid.", image: "", pdf: null },
@@ -170,6 +171,38 @@
     let searchTerm = "";
     let cloudConnected = false;
     let isRemoteUpdate = false;
+
+    function normalizeRole(role) {
+      if (role === "admin" || role === "panolero" || role === "solo_checklist" || role === "operador") {
+        return role;
+      }
+      return "operador";
+    }
+
+    function getRoleLabel(role, customLabel) {
+      const r = normalizeRole(role);
+      if (customLabel && String(customLabel).trim()) return String(customLabel).trim();
+      return (ROLE_META[r] && ROLE_META[r].label) || "Operador";
+    }
+
+    function getRoleBadgeClass(role) {
+      const r = normalizeRole(role);
+      return (ROLE_META[r] && ROLE_META[r].badgeClass) || "bg-sky-500/20 text-sky-300";
+    }
+
+    function getDefaultTabForUser(user) {
+      if (!user) return "panoles";
+      return normalizeRole(user.role) === "solo_checklist" ? "flota" : "panoles";
+    }
+
+    function canAccessTab(user, tabName) {
+      if (!user) return false;
+      const r = normalizeRole(user.role);
+      if (r === "admin") return true;
+      if (r === "solo_checklist") return tabName === "flota";
+      if (r === "panolero") return tabName !== "usuarios";
+      return tabName !== "usuarios";
+    }
 
     function normalizePanolKey(str) {
       return String(str || "")
@@ -346,14 +379,17 @@
         : (rawUsers && typeof rawUsers === "object" ? Object.values(rawUsers) : []);
       const valid = list.filter(u => u && typeof u === "object" && u.id);
       if (valid.length === 0) return DEFAULT_STATE.users.map(u => ({ ...u }));
-      return valid.map(u => ({
-        id: String(u.id).trim(),
-        name: u.name || String(u.id).trim(),
-        role: u.role === "admin" ? "admin" : "operador",
-        roleLabel: u.roleLabel || (u.role === "admin" ? "Administrador" : "Operador"),
-        password: u.password != null ? String(u.password) : "123",
-        active: u.active !== false
-      }));
+      return valid.map(u => {
+        const role = normalizeRole(u.role);
+        return {
+          id: String(u.id).trim(),
+          name: u.name || String(u.id).trim(),
+          role,
+          roleLabel: getRoleLabel(role, u.roleLabel),
+          password: u.password != null ? String(u.password) : "123",
+          active: u.active !== false
+        };
+      });
     }
 
     function normalizeArray(rawArr, fallback, allowEmpty) {
@@ -638,11 +674,42 @@
       let currentType = eq.checklistType && CHECKLIST_TEMPLATES[eq.checklistType]
         ? eq.checklistType
         : detectChecklistTypeFromUnit(eq.unit);
-      const savedMap = (eq.checklistData && eq.checklistData.type === currentType && eq.checklistData.items)
-        ? eq.checklistData.items
-        : {};
+      const savedData = eq.checklistData && typeof eq.checklistData === "object" ? eq.checklistData : {};
+      const savedMap = (savedData.type === currentType && savedData.items) ? savedData.items : {};
+      const fuelInfo = savedData.fuel && typeof savedData.fuel === "object"
+        ? savedData.fuel
+        : { loaded: "No", invoiceNumber: "", liters: "", totalAmount: "" };
 
-      const renderChecklistBody = (typeKey) => {
+      const renderFuelSection = (fData) => {
+        const isLoadedYes = fData.loaded === "Si";
+        return (
+          '<div class="p-3.5 rounded-xl bg-slate-900/95 border border-amber-500/30 space-y-3">' +
+            '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">' +
+              '<label for="chk-fuel-loaded" class="text-xs font-bold text-amber-300">¿Se realizó carga de combustible? *</label>' +
+              '<select id="chk-fuel-loaded" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-white">' +
+                '<option value="No" ' + (!isLoadedYes ? "selected" : "") + '>No</option>' +
+                '<option value="Si" ' + (isLoadedYes ? "selected" : "") + '>Si</option>' +
+              '</select>' +
+            '</div>' +
+            '<div id="chk-fuel-fields" class="grid grid-cols-1 sm:grid-cols-3 gap-3 ' + (isLoadedYes ? "" : "opacity-80") + '">' +
+              '<div>' +
+                '<label class="block text-[11px] font-semibold text-slate-300 mb-1">N.º de factura o ticket</label>' +
+                '<input id="chk-fuel-invoice" type="text" value="' + escapeAttr(fData.invoiceNumber || "") + '" placeholder="Ej: 0004-00012894" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />' +
+              '</div>' +
+              '<div>' +
+                '<label class="block text-[11px] font-semibold text-slate-300 mb-1">Litros cargados (solo números)</label>' +
+                '<input id="chk-fuel-liters" type="number" step="any" min="0" inputmode="decimal" value="' + escapeAttr(fData.liters || "") + '" placeholder="Ej: 45" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />' +
+              '</div>' +
+              '<div>' +
+                '<label class="block text-[11px] font-semibold text-slate-300 mb-1">Importe total de la factura (solo números, sin $)</label>' +
+                '<input id="chk-fuel-amount" type="number" step="any" min="0" inputmode="decimal" value="' + escapeAttr(fData.totalAmount || "") + '" placeholder="Ej: 58400" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      };
+
+      const renderChecklistBody = (typeKey, fData) => {
         const tpl = CHECKLIST_TEMPLATES[typeKey] || CHECKLIST_TEMPLATES.general;
         const bannerText = typeKey === "fiorino"
           ? "Planilla específica Furgón Fiat Fiorino (puertas corredizas, mampara/carga, furgón y equipamiento)"
@@ -654,6 +721,7 @@
           '<div class="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 font-semibold">' +
             escapeAttr(bannerText) +
           '</div>' +
+          renderFuelSection(fData) +
           tpl.items.map((label, idx) => {
             const prev = savedMap[label] || { status: "OK", obs: "" };
             return (
@@ -673,13 +741,24 @@
         );
       };
 
+      const bindFuelChangeListener = () => {
+        const fuelSel = document.getElementById("chk-fuel-loaded");
+        if (!fuelSel) return;
+        fuelSel.onchange = () => {
+          if (fuelSel.value === "Si") {
+            const invInp = document.getElementById("chk-fuel-invoice");
+            if (invInp) invInp.focus();
+          }
+        };
+      };
+
       modalRoot.innerHTML =
         '<div class="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">' +
           '<form id="form-vehicle-checklist" class="glass rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">' +
             '<div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-2">' +
               '<div>' +
                 '<h3 class="font-bold text-sm text-amber-400">Checklist Vehicular - ' + escapeAttr(eq.unit) + ' (Interno: ' + escapeAttr(eq.plate) + ')</h3>' +
-                '<p class="text-[11px] text-slate-400">Completá el estado de cada punto antes de guardar</p>' +
+                '<p class="text-[11px] text-slate-400">Completá el estado de cada punto y carga de combustible antes de guardar</p>' +
               '</div>' +
               '<button type="button" id="close-chk-modal" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">Cerrar X</button>' +
             '</div>' +
@@ -705,7 +784,7 @@
                   '</select>' +
                 '</div>' +
               '</div>' +
-              '<div id="chk-items-container" class="space-y-2">' + renderChecklistBody(currentType) + '</div>' +
+              '<div id="chk-items-container" class="space-y-2">' + renderChecklistBody(currentType, fuelInfo) + '</div>' +
               '<div>' +
                 '<label class="block text-xs font-semibold text-slate-300 mb-1">Observación General del Control</label>' +
                 '<input id="chk-general-notes" type="text" value="' + escapeAttr(eq.notes || "") + '" placeholder="Resumen del estado del vehículo..." class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />' +
@@ -718,12 +797,20 @@
           '</form>' +
         '</div>';
 
+      bindFuelChangeListener();
       const closeModal = () => { modalRoot.innerHTML = ""; };
       document.getElementById("close-chk-modal").onclick = closeModal;
       document.getElementById("cancel-chk-modal").onclick = closeModal;
       document.getElementById("chk-template-select").onchange = (e) => {
         currentType = e.target.value;
-        document.getElementById("chk-items-container").innerHTML = renderChecklistBody(currentType);
+        const curFuel = {
+          loaded: (document.getElementById("chk-fuel-loaded") && document.getElementById("chk-fuel-loaded").value) || "No",
+          invoiceNumber: (document.getElementById("chk-fuel-invoice") && document.getElementById("chk-fuel-invoice").value) || "",
+          liters: (document.getElementById("chk-fuel-liters") && document.getElementById("chk-fuel-liters").value) || "",
+          totalAmount: (document.getElementById("chk-fuel-amount") && document.getElementById("chk-fuel-amount").value) || ""
+        };
+        document.getElementById("chk-items-container").innerHTML = renderChecklistBody(currentType, curFuel);
+        bindFuelChangeListener();
       };
 
       document.getElementById("form-vehicle-checklist").onsubmit = (e) => {
@@ -751,9 +838,24 @@
           }
         });
 
+        const fuelLoaded = (document.getElementById("chk-fuel-loaded") && document.getElementById("chk-fuel-loaded").value) || "No";
+        const invoiceNumber = ((document.getElementById("chk-fuel-invoice") && document.getElementById("chk-fuel-invoice").value) || "").trim();
+        const litersRaw = ((document.getElementById("chk-fuel-liters") && document.getElementById("chk-fuel-liters").value) || "").trim();
+        const amountRaw = ((document.getElementById("chk-fuel-amount") && document.getElementById("chk-fuel-amount").value) || "").trim();
+
+        const litersVal = litersRaw !== "" ? Number(litersRaw.replace(",", ".")) : "";
+        const amountVal = amountRaw !== "" ? Number(amountRaw.replace(",", ".")) : "";
+
         const newHours = Number(document.getElementById("chk-hours").value);
         const newUnitStatus = document.getElementById("chk-status-unit").value;
         const generalNote = document.getElementById("chk-general-notes").value.trim();
+
+        const fuelObj = {
+          loaded: fuelLoaded,
+          invoiceNumber,
+          liters: litersVal !== "" && !isNaN(litersVal) ? litersVal : "",
+          totalAmount: amountVal !== "" && !isNaN(amountVal) ? amountVal : ""
+        };
 
         eq.checklistType = currentType;
         eq.checklistData = {
@@ -763,18 +865,28 @@
           okCount,
           obsCount,
           failCount,
+          fuel: fuelObj,
           items: itemsObj
         };
         if (!isNaN(newHours)) eq.hours = newHours;
         eq.status = newUnitStatus;
         eq.lastCheck = new Date().toISOString().slice(0, 10);
-        const summaryTag = tpl.label + " (" + okCount + " OK, " + obsCount + " Obs, " + failCount + " Fallas)";
+
+        const fuelSummary = fuelLoaded === "Si"
+          ? " | Combustible: SI" +
+            (invoiceNumber ? " (Fact/Ticket: " + invoiceNumber + ")" : "") +
+            (fuelObj.liters !== "" ? " - " + fuelObj.liters + " L" : "") +
+            (fuelObj.totalAmount !== "" ? " - $" + fuelObj.totalAmount : "")
+          : " | Combustible: NO";
+
+        const summaryTag = tpl.label + " (" + okCount + " OK, " + obsCount + " Obs, " + failCount + " Fallas)" + fuelSummary;
         eq.notes = generalNote ? (generalNote + " | " + summaryTag) : summaryTag;
 
         addLog(
           "Flota",
           "Checklist " + tpl.label + " en " + eq.unit + " (Interno: " + eq.plate + ", " + eq.hours + " km/hs): " +
           okCount + " OK, " + obsCount + " Obs, " + failCount + " Fallas" +
+          fuelSummary +
           (details.length ? " -> " + details.join("; ") : "")
         );
         saveState();
@@ -850,16 +962,26 @@
       if (!u) return;
       const modalRoot = document.getElementById("modal-root");
       if (!modalRoot) return;
+      const curRole = normalizeRole(u.role);
       modalRoot.innerHTML =
         '<div class="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">' +
           '<form id="form-edit-user" class="glass rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">' +
             '<div class="flex items-center justify-between border-b border-slate-800 pb-2">' +
-              '<h3 class="font-bold text-sm text-amber-400">Editar Usuario (@' + u.id + ')</h3>' +
+              '<h3 class="font-bold text-sm text-amber-400">Editar Usuario (@' + escapeAttr(u.id) + ')</h3>' +
               '<button type="button" id="close-edit-user" class="text-slate-400 hover:text-white text-xs font-bold">X</button>' +
             '</div>' +
             '<div>' +
               '<label class="block text-xs font-semibold text-slate-300 mb-1">Nombre completo</label>' +
               '<input id="edit-u-name" type="text" value="' + escapeAttr(u.name) + '" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+            '</div>' +
+            '<div>' +
+              '<label class="block text-xs font-semibold text-slate-300 mb-1">Rol / Nivel de Acceso</label>' +
+              '<select id="edit-u-role" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" ' + (u.id === "admin1" ? "disabled" : "") + '>' +
+                '<option value="solo_checklist" ' + (curRole === "solo_checklist" ? "selected" : "") + '>Operador Checklist Vehículos (Solo Checklist)</option>' +
+                '<option value="panolero" ' + (curRole === "panolero" ? "selected" : "") + '>Pañolero (Todo excepto Config/Admin)</option>' +
+                '<option value="operador" ' + (curRole === "operador" ? "selected" : "") + '>Operador Pañol / Flota (Sin Config/Admin)</option>' +
+                '<option value="admin" ' + (curRole === "admin" ? "selected" : "") + '>Administrador (Acceso Total)</option>' +
+              '</select>' +
             '</div>' +
             '<div>' +
               '<label class="block text-xs font-semibold text-slate-300 mb-1">Contraseña</label>' +
@@ -877,18 +999,26 @@
       document.getElementById("form-edit-user").onsubmit = (e) => {
         e.preventDefault();
         const newName = document.getElementById("edit-u-name").value.trim();
+        const newRole = u.id === "admin1" ? "admin" : normalizeRole(document.getElementById("edit-u-role").value);
         const newPass = document.getElementById("edit-u-pass").value.trim();
         if (!newName || !newPass) return;
         const passChanged = newPass !== String(u.password);
         const nameChanged = newName !== u.name;
+        const roleChanged = newRole !== normalizeRole(u.role);
         u.name = newName;
+        u.role = newRole;
+        u.roleLabel = u.id === "admin1" ? "Administrador Principal" : getRoleLabel(newRole);
         u.password = newPass;
         if (currentUser && currentUser.id === u.id) {
           currentUser = { ...u };
           sessionStorage.setItem("lg_current_user", JSON.stringify(currentUser));
+          if (!canAccessTab(currentUser, activeTab)) {
+            activeTab = getDefaultTabForUser(currentUser);
+          }
         }
         const details = [];
         if (nameChanged) details.push('nombre a "' + newName + '"');
+        if (roleChanged) details.push('rol a "' + u.roleLabel + '"');
         if (passChanged) details.push("contraseña actualizada");
         addLog("Usuarios", "Edición de usuario @" + u.id + (details.length ? " (" + details.join(", ") + ")" : ""));
         saveState();
@@ -910,6 +1040,9 @@
             if (refreshed) {
               currentUser = refreshed;
               sessionStorage.setItem("lg_current_user", JSON.stringify(refreshed));
+              if (!canAccessTab(currentUser, activeTab)) {
+                activeTab = getDefaultTabForUser(currentUser);
+              }
             }
           }
           saveState(true);
@@ -941,9 +1074,10 @@
         alert("Usuario o contraseña incorrectos (o usuario deshabilitado).");
         return;
       }
-      currentUser = u;
-      sessionStorage.setItem("lg_current_user", JSON.stringify(u));
-      addLog("Acceso", "Inicio de sesión de " + u.name);
+      currentUser = normalizeUsers([u])[0];
+      activeTab = getDefaultTabForUser(currentUser);
+      sessionStorage.setItem("lg_current_user", JSON.stringify(currentUser));
+      addLog("Acceso", "Inicio de sesión de " + currentUser.name + " [" + currentUser.roleLabel + "]");
       saveState();
       render();
     }
@@ -1153,7 +1287,7 @@
                     activeUsers.map(u =>
                       '<button type="button" data-fill-user="' + escapeAttr(u.id) + '" class="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-left text-xs">' +
                         '<span class="font-medium text-slate-200">' + escapeAttr(u.name) + ' (' + escapeAttr(u.id) + ')</span>' +
-                        '<span class="px-2 py-0.5 rounded text-[10px] font-bold ' + (u.role === "admin" ? "bg-amber-500/20 text-amber-300" : "bg-sky-500/20 text-sky-300") + '">' + escapeAttr(u.roleLabel) + '</span>' +
+                        '<span class="px-2 py-0.5 rounded text-[10px] font-bold ' + getRoleBadgeClass(u.role) + '">' + escapeAttr(u.roleLabel) + '</span>' +
                       '</button>'
                     ).join("") +
                   '</div>' +
@@ -1175,7 +1309,13 @@
           return;
         }
 
-        const isAdmin = currentUser.role === "admin";
+        const userRole = normalizeRole(currentUser.role);
+        const isAdmin = userRole === "admin";
+        const isChecklistOnly = userRole === "solo_checklist";
+        if (!canAccessTab(currentUser, activeTab)) {
+          activeTab = getDefaultTabForUser(currentUser);
+        }
+
         const scopedItems = selectedPanol === "TODOS"
           ? state.inventory
           : state.inventory.filter(it => itemBelongsToPanol(it, selectedPanol, state.panoles));
@@ -1183,6 +1323,57 @@
         const lowStockCount = scopedItems.filter(i => Number(i.stock) <= Number(i.minStock)).length;
         const opFleet = state.fleet.filter(f => f.status === "Operativo").length;
         const articlesLabel = selectedPanol === "TODOS" ? "Artículos (7 Pañoles)" : ("Artículos - " + selectedPanol);
+
+        const kpiCardsHtml = isChecklistOnly
+          ? (
+            '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+              '<div class="glass rounded-xl p-3">' +
+                '<div class="text-[11px] text-slate-400 uppercase font-semibold">' + escapeAttr(state.fleetSectionTitle) + ' - Operativa</div>' +
+                '<div class="text-2xl font-black text-amber-400 mt-1">' + opFleet + ' / ' + state.fleet.length + '</div>' +
+              '</div>' +
+              '<div class="glass rounded-xl p-3">' +
+                '<div class="text-[11px] text-slate-400 uppercase font-semibold">Perfil Habilitado</div>' +
+                '<div class="text-sm font-bold text-purple-300 mt-2">Solo Checklist de Vehículos</div>' +
+              '</div>' +
+            '</div>'
+          )
+          : (
+            '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">' +
+              '<div class="glass rounded-xl p-3">' +
+                '<div class="text-[11px] text-slate-400 uppercase font-semibold truncate" title="' + escapeAttr(articlesLabel) + '">' + escapeAttr(articlesLabel) + '</div>' +
+                '<div class="text-2xl font-black text-white mt-1">' + articlesCount + '</div>' +
+              '</div>' +
+              '<div class="glass rounded-xl p-3">' +
+                '<div class="text-[11px] text-slate-400 uppercase font-semibold">Alertas Stock Bajo</div>' +
+                '<div class="text-2xl font-black ' + (lowStockCount > 0 ? "text-rose-400" : "text-emerald-400") + ' mt-1">' + lowStockCount + '</div>' +
+              '</div>' +
+              '<div class="glass rounded-xl p-3">' +
+                '<div class="text-[11px] text-slate-400 uppercase font-semibold">' + escapeAttr(state.fleetSectionTitle) + ' - Operativa</div>' +
+                '<div class="text-2xl font-black text-amber-400 mt-1">' + opFleet + ' / ' + state.fleet.length + '</div>' +
+              '</div>' +
+              '<div class="glass rounded-xl p-3">' +
+                '<div class="text-[11px] text-slate-400 uppercase font-semibold">Entregas EPP</div>' +
+                '<div class="text-2xl font-black text-sky-400 mt-1">' + state.epp.length + '</div>' +
+              '</div>' +
+            '</div>'
+          );
+
+        const tabsList = [];
+        if (canAccessTab(currentUser, "panoles")) {
+          tabsList.push('<button data-tab="panoles" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "panoles" ? "tab-active" : "glass text-slate-300") + '">Pañoles (7)</button>');
+        }
+        if (canAccessTab(currentUser, "flota")) {
+          tabsList.push('<button data-tab="flota" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "flota" ? "tab-active" : "glass text-slate-300") + '">' + (isChecklistOnly ? "Checklist de Vehículos" : escapeAttr(state.fleetSectionTitle)) + '</button>');
+        }
+        if (canAccessTab(currentUser, "epp")) {
+          tabsList.push('<button data-tab="epp" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "epp" ? "tab-active" : "glass text-slate-300") + '">Seguridad / EPP</button>');
+        }
+        if (canAccessTab(currentUser, "trazabilidad")) {
+          tabsList.push('<button data-tab="trazabilidad" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "trazabilidad" ? "tab-active" : "glass text-slate-300") + '">Trazabilidad (' + state.logs.length + ')</button>');
+        }
+        if (isAdmin) {
+          tabsList.push('<button data-tab="usuarios" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "usuarios" ? "tab-active" : "glass text-slate-300") + '">Usuarios y Config</button>');
+        }
 
         root.innerHTML =
           '<header class="glass sticky top-0 z-20 px-4 py-3 border-b border-slate-800">' +
@@ -1205,31 +1396,8 @@
             '</div>' +
           '</header>' +
           '<main class="max-w-6xl mx-auto p-4 space-y-4">' +
-            '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">' +
-              '<div class="glass rounded-xl p-3">' +
-                '<div class="text-[11px] text-slate-400 uppercase font-semibold truncate" title="' + escapeAttr(articlesLabel) + '">' + escapeAttr(articlesLabel) + '</div>' +
-                '<div class="text-2xl font-black text-white mt-1">' + articlesCount + '</div>' +
-              '</div>' +
-              '<div class="glass rounded-xl p-3">' +
-                '<div class="text-[11px] text-slate-400 uppercase font-semibold">Alertas Stock Bajo</div>' +
-                '<div class="text-2xl font-black ' + (lowStockCount > 0 ? "text-rose-400" : "text-emerald-400") + ' mt-1">' + lowStockCount + '</div>' +
-              '</div>' +
-              '<div class="glass rounded-xl p-3">' +
-                '<div class="text-[11px] text-slate-400 uppercase font-semibold">' + escapeAttr(state.fleetSectionTitle) + ' - Operativa</div>' +
-                '<div class="text-2xl font-black text-amber-400 mt-1">' + opFleet + ' / ' + state.fleet.length + '</div>' +
-              '</div>' +
-              '<div class="glass rounded-xl p-3">' +
-                '<div class="text-[11px] text-slate-400 uppercase font-semibold">Entregas EPP</div>' +
-                '<div class="text-2xl font-black text-sky-400 mt-1">' + state.epp.length + '</div>' +
-              '</div>' +
-            '</div>' +
-            '<div class="flex flex-wrap gap-2">' +
-              '<button data-tab="panoles" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "panoles" ? "tab-active" : "glass text-slate-300") + '">Pañoles (7)</button>' +
-              '<button data-tab="flota" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "flota" ? "tab-active" : "glass text-slate-300") + '">' + escapeAttr(state.fleetSectionTitle) + '</button>' +
-              '<button data-tab="epp" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "epp" ? "tab-active" : "glass text-slate-300") + '">Seguridad / EPP</button>' +
-              '<button data-tab="trazabilidad" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "trazabilidad" ? "tab-active" : "glass text-slate-300") + '">Trazabilidad (' + state.logs.length + ')</button>' +
-              (isAdmin ? '<button data-tab="usuarios" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "usuarios" ? "tab-active" : "glass text-slate-300") + '">Usuarios y Config</button>' : '') +
-            '</div>' +
+            kpiCardsHtml +
+            '<div class="flex flex-wrap gap-2">' + tabsList.join("") + '</div>' +
             '<div id="tab-content"></div>' +
           '</main>';
 
@@ -1249,9 +1417,11 @@
     function renderTabContent() {
       const container = document.getElementById("tab-content");
       if (!container) return;
-      const isAdmin = currentUser.role === "admin";
+      const userRole = normalizeRole(currentUser.role);
+      const isAdmin = userRole === "admin";
+      const isChecklistOnly = userRole === "solo_checklist";
 
-      if (activeTab === "panoles") {
+      if (activeTab === "panoles" && !isChecklistOnly) {
         const panolCounts = state.panoles.map(p => state.inventory.filter(it => itemBelongsToPanol(it, p, state.panoles)).length);
         const filtered = state.inventory.filter(item => {
           const matchPanol = itemBelongsToPanol(item, selectedPanol, state.panoles);
@@ -1531,21 +1701,31 @@
             '<div class="glass rounded-xl p-4 flex flex-wrap items-center justify-between gap-2">' +
               '<div>' +
                 '<h2 class="text-base font-bold text-white">' + escapeAttr(state.fleetSectionTitle) + '</h2>' +
-                '<p class="text-xs text-slate-400">Gestión de unidades, checklists diferenciados (Hilux y Fiorino), fotos y documentación</p>' +
+                '<p class="text-xs text-slate-400">' +
+                  (isChecklistOnly
+                    ? "Realizá el checklist diario de vehículos (Hilux, Fiorino y General) con carga de combustible"
+                    : "Gestión de unidades, checklists diferenciados (Hilux y Fiorino), carga de combustible, fotos y documentación") +
+                '</p>' +
               '</div>' +
-              '<button id="btn-rename-fleet-title" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-semibold">Cambiar Nombre de Sección</button>' +
+              (!isChecklistOnly
+                ? '<button id="btn-rename-fleet-title" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-semibold">Cambiar Nombre de Sección</button>'
+                : '') +
             '</div>' +
-            '<form id="form-add-fleet" class="glass rounded-xl p-4 grid grid-cols-1 sm:grid-cols-6 gap-2">' +
-              '<input id="fl-unit" type="text" placeholder="Equipo (Ej: Toyota Hilux 2024 o Fiat Fiorino)" class="sm:col-span-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
-              '<input id="fl-plate" type="text" placeholder="Interno / Dominio" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
-              '<select id="fl-chk-type" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">' +
-                '<option value="hilux2023">Checklist Hilux 2023+</option>' +
-                '<option value="fiorino">Checklist Fiat Fiorino</option>' +
-                '<option value="general">Checklist General</option>' +
-              '</select>' +
-              '<input id="fl-hours" type="number" placeholder="Horómetro / Km" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
-              '<button type="submit" class="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">+ Registrar Equipo</button>' +
-            '</form>' +
+            (!isChecklistOnly
+              ? (
+                '<form id="form-add-fleet" class="glass rounded-xl p-4 grid grid-cols-1 sm:grid-cols-6 gap-2">' +
+                  '<input id="fl-unit" type="text" placeholder="Equipo (Ej: Toyota Hilux 2024 o Fiat Fiorino)" class="sm:col-span-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+                  '<input id="fl-plate" type="text" placeholder="Interno / Dominio" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+                  '<select id="fl-chk-type" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">' +
+                    '<option value="hilux2023">Checklist Hilux 2023+</option>' +
+                    '<option value="fiorino">Checklist Fiat Fiorino</option>' +
+                    '<option value="general">Checklist General</option>' +
+                  '</select>' +
+                  '<input id="fl-hours" type="number" placeholder="Horómetro / Km" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+                  '<button type="submit" class="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">+ Registrar Equipo</button>' +
+                '</form>'
+              )
+              : '') +
             '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' +
               state.fleet.map(eq => {
                 const chkTpl = CHECKLIST_TEMPLATES[eq.checklistType] || CHECKLIST_TEMPLATES.general;
@@ -1553,27 +1733,13 @@
                   ? '<span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[10px] font-bold">' + escapeAttr(chkTpl.label) + ': ' + eq.checklistData.okCount + ' OK / ' + eq.checklistData.failCount + ' Fallas</span>'
                   : '<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px]">Planilla: ' + escapeAttr(chkTpl.label) + '</span>';
 
-                return (
-                  '<div class="glass rounded-xl p-4 space-y-3">' +
-                    '<div class="flex items-start gap-3">' +
-                      '<div class="shrink-0">' +
-                        (eq.photo
-                          ? '<img src="' + eq.photo + '" data-view-fleet-photo="' + eq.id + '" class="w-20 h-20 rounded-xl object-cover border border-slate-700 cursor-pointer" title="Clic para ampliar foto" />'
-                          : '<div class="w-20 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[11px] text-slate-500 text-center p-1">Sin foto equipo</div>') +
-                        '<label class="mt-1.5 block text-center px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px] font-semibold">' +
-                          'Subir Foto<input type="file" accept="image/*" data-upload-fleet-photo="' + eq.id + '" class="hidden" />' +
-                        '</label>' +
-                      '</div>' +
-                      '<div class="flex-1 min-w-0 space-y-1">' +
-                        '<div class="flex items-start justify-between gap-2">' +
-                          '<div class="font-bold text-sm text-white truncate">' + escapeAttr(eq.unit) + '</div>' +
-                          '<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold ' + (eq.status === "Operativo" ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300") + '">' + escapeAttr(eq.status) + '</span>' +
-                        '</div>' +
-                        '<div class="text-xs text-amber-400 font-mono">Interno: ' + escapeAttr(eq.plate) + ' - Horómetro/Km: ' + eq.hours + '</div>' +
-                        '<div class="pt-0.5">' + chkBadge + '</div>' +
-                        '<p class="text-xs text-slate-300">Último control (' + eq.lastCheck + '): ' + escapeAttr(eq.notes) + '</p>' +
-                      '</div>' +
-                    '</div>' +
+                const actionsHtml = isChecklistOnly
+                  ? (
+                    '<div class="flex flex-wrap gap-2 pt-1 border-t border-slate-800">' +
+                      '<button data-open-checklist="' + eq.id + '" class="px-3.5 py-2 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Realizar Checklist Vehicular</button>' +
+                    '</div>'
+                  )
+                  : (
                     '<div class="bg-slate-900/70 rounded-lg p-2.5 border border-slate-800 space-y-2">' +
                       '<div class="flex items-center justify-between">' +
                         '<span class="text-[11px] font-bold text-slate-300 uppercase">Documentos del Equipo (' + (eq.docs || []).length + ')</span>' +
@@ -1601,67 +1767,49 @@
                       '<button data-edit-plate="' + eq.id + '" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-semibold">Editar Interno</button>' +
                       '<button data-rename-fleet="' + eq.id + '" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs">Editar Nombre</button>' +
                       '<button data-del-fleet="' + eq.id + '" class="px-3 py-1.5 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200 text-xs font-semibold">Eliminar</button>' +
+                    '</div>'
+                  );
+
+                const photoHtml = isChecklistOnly
+                  ? (
+                    eq.photo
+                      ? '<img src="' + eq.photo + '" data-view-fleet-photo="' + eq.id + '" class="w-20 h-20 rounded-xl object-cover border border-slate-700 cursor-pointer shrink-0" title="Clic para ampliar foto" />'
+                      : '<div class="w-20 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[11px] text-slate-500 text-center p-1 shrink-0">Sin foto equipo</div>'
+                  )
+                  : (
+                    '<div class="shrink-0">' +
+                      (eq.photo
+                        ? '<img src="' + eq.photo + '" data-view-fleet-photo="' + eq.id + '" class="w-20 h-20 rounded-xl object-cover border border-slate-700 cursor-pointer" title="Clic para ampliar foto" />'
+                        : '<div class="w-20 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[11px] text-slate-500 text-center p-1">Sin foto equipo</div>') +
+                      '<label class="mt-1.5 block text-center px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px] font-semibold">' +
+                        'Subir Foto<input type="file" accept="image/*" data-upload-fleet-photo="' + eq.id + '" class="hidden" />' +
+                      '</label>' +
+                    '</div>'
+                  );
+
+                return (
+                  '<div class="glass rounded-xl p-4 space-y-3">' +
+                    '<div class="flex items-start gap-3">' +
+                      photoHtml +
+                      '<div class="flex-1 min-w-0 space-y-1">' +
+                        '<div class="flex items-start justify-between gap-2">' +
+                          '<div class="font-bold text-sm text-white truncate">' + escapeAttr(eq.unit) + '</div>' +
+                          '<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold ' + (eq.status === "Operativo" ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300") + '">' + escapeAttr(eq.status) + '</span>' +
+                        '</div>' +
+                        '<div class="text-xs text-amber-400 font-mono">Interno: ' + escapeAttr(eq.plate) + ' - Horómetro/Km: ' + eq.hours + '</div>' +
+                        '<div class="pt-0.5">' + chkBadge + '</div>' +
+                        '<p class="text-xs text-slate-300">Último control (' + eq.lastCheck + '): ' + escapeAttr(eq.notes) + '</p>' +
+                      '</div>' +
                     '</div>' +
+                    actionsHtml +
                   '</div>'
                 );
               }).join("") +
             '</div>' +
           '</div>';
 
-        document.getElementById("fl-unit").oninput = (e) => {
-          const detected = detectChecklistTypeFromUnit(e.target.value);
-          const sel = document.getElementById("fl-chk-type");
-          if (sel && e.target.value.trim()) sel.value = detected;
-        };
-
-        document.getElementById("btn-rename-fleet-title").onclick = () => {
-          const nuevo = prompt("Nuevo nombre para la sección de Flota:", state.fleetSectionTitle);
-          if (!nuevo || !nuevo.trim()) return;
-          state.fleetSectionTitle = nuevo.trim();
-          addLog("Flota", 'Sección renombrada a "' + state.fleetSectionTitle + '"');
-          saveState();
-          render();
-        };
-
-        document.getElementById("form-add-fleet").onsubmit = (e) => {
-          e.preventDefault();
-          const unit = document.getElementById("fl-unit").value.trim();
-          const plate = document.getElementById("fl-plate").value.trim();
-          const checklistType = document.getElementById("fl-chk-type").value || detectChecklistTypeFromUnit(unit);
-          const hours = Number(document.getElementById("fl-hours").value);
-          state.fleet.unshift({
-            id: "FLT-" + Date.now(),
-            unit,
-            plate,
-            checklistType,
-            checklistData: null,
-            hours,
-            status: "Operativo",
-            lastCheck: new Date().toISOString().slice(0, 10),
-            notes: "Alta inicial",
-            photo: "",
-            docs: []
-          });
-          addLog("Flota", "Alta de equipo " + unit + " (Interno: " + plate + ") con " + hours + " hs/km");
-          saveState();
-          render();
-        };
-
         document.querySelectorAll("[data-open-checklist]").forEach(btn => {
           btn.onclick = () => openVehicleChecklistModal(btn.dataset.openChecklist);
-        });
-
-        document.querySelectorAll("[data-upload-fleet-photo]").forEach(inp => {
-          inp.onchange = async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            const eq = state.fleet.find(x => x.id === inp.dataset.uploadFleetPhoto);
-            if (!eq) return;
-            eq.photo = await compressImageFile(file);
-            addLog("Flota", "Foto cargada en equipo " + eq.unit + " (Interno: " + eq.plate + ")");
-            saveState();
-            render();
-          };
         });
 
         document.querySelectorAll("[data-view-fleet-photo]").forEach(img => {
@@ -1671,114 +1819,168 @@
           };
         });
 
-        document.querySelectorAll("[data-upload-fleet-doc]").forEach(inp => {
-          inp.onchange = async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            const eq = state.fleet.find(x => x.id === inp.dataset.uploadFleetDoc);
-            if (!eq) return;
-            const label = prompt("Nombre del documento (ej: Seguro, Cédula, VTV, Certificación):", file.name) || file.name;
-            const pdfFlag = isPdfFile(file);
-            const dataUrl = pdfFlag ? await readFileAsDataURL(file) : await compressImageFile(file, 1200, 0.78);
-            if (!Array.isArray(eq.docs)) eq.docs = [];
-            eq.docs.push({ name: label.trim(), isPdf: pdfFlag, dataUrl });
-            addLog("Flota", 'Documento "' + label.trim() + '" cargado en ' + eq.unit + " (Interno: " + eq.plate + ")");
-            saveState();
-            render();
+        if (!isChecklistOnly) {
+          document.getElementById("fl-unit").oninput = (e) => {
+            const detected = detectChecklistTypeFromUnit(e.target.value);
+            const sel = document.getElementById("fl-chk-type");
+            if (sel && e.target.value.trim()) sel.value = detected;
           };
-        });
 
-        document.querySelectorAll("[data-open-fleet-doc]").forEach(btn => {
-          btn.onclick = () => {
-            const eq = state.fleet.find(x => x.id === btn.dataset.openFleetDoc);
-            const doc = eq && eq.docs ? eq.docs[Number(btn.dataset.docIdx)] : null;
-            if (doc) openPreviewModal(eq.unit + " - " + doc.name, doc.dataUrl, doc.isPdf, doc.name);
-          };
-        });
-
-        document.querySelectorAll("[data-del-fleet-doc]").forEach(btn => {
-          btn.onclick = () => {
-            if (!confirm("¿Eliminar este documento del equipo?")) return;
-            const eq = state.fleet.find(x => x.id === btn.dataset.delFleetDoc);
-            if (!eq || !eq.docs) return;
-            const removed = eq.docs.splice(Number(btn.dataset.docIdx), 1)[0];
-            if (removed) addLog("Flota", 'Documento "' + removed.name + '" eliminado de ' + eq.unit);
-            saveState();
-            render();
-          };
-        });
-
-        document.querySelectorAll("[data-edit-plate]").forEach(btn => {
-          btn.onclick = () => {
-            const eq = state.fleet.find(x => x.id === btn.dataset.editPlate);
-            if (!eq) return;
-            const nuevoInterno = prompt('Nuevo Interno / Dominio para "' + eq.unit + '":', eq.plate);
-            if (!nuevoInterno || !nuevoInterno.trim() || nuevoInterno.trim() === eq.plate) return;
-            const viejoInterno = eq.plate;
-            eq.plate = nuevoInterno.trim();
-            addLog("Flota", 'Interno actualizado en ' + eq.unit + ': "' + viejoInterno + '" -> "' + eq.plate + '"');
-            saveState();
-            render();
-          };
-        });
-
-        document.querySelectorAll("[data-rename-fleet]").forEach(btn => {
-          btn.onclick = () => {
-            const eq = state.fleet.find(x => x.id === btn.dataset.renameFleet);
-            if (!eq) return;
-            const nuevo = prompt("Nuevo nombre del equipo:", eq.unit);
+          document.getElementById("btn-rename-fleet-title").onclick = () => {
+            const nuevo = prompt("Nuevo nombre para la sección de Flota:", state.fleetSectionTitle);
             if (!nuevo || !nuevo.trim()) return;
-            const viejo = eq.unit;
-            eq.unit = nuevo.trim();
-            if (!eq.checklistData) eq.checklistType = detectChecklistTypeFromUnit(eq.unit);
-            addLog("Flota", 'Equipo renombrado de "' + viejo + '" a "' + eq.unit + '" (Interno: ' + eq.plate + ")");
+            state.fleetSectionTitle = nuevo.trim();
+            addLog("Flota", 'Sección renombrada a "' + state.fleetSectionTitle + '"');
             saveState();
             render();
           };
-        });
 
-        document.querySelectorAll("[data-del-fleet]").forEach(btn => {
-          btn.onclick = () => {
-            const idx = state.fleet.findIndex(x => x.id === btn.dataset.delFleet);
-            if (idx === -1) return;
-            const eq = state.fleet[idx];
-            if (!confirm('¿Eliminar el vehículo/equipo "' + eq.unit + '" (Interno: ' + eq.plate + ") de la flota?")) return;
-            state.fleet.splice(idx, 1);
-            addLog("Flota", "Baja/eliminación de equipo " + eq.unit + " (Interno: " + eq.plate + ")");
+          document.getElementById("form-add-fleet").onsubmit = (e) => {
+            e.preventDefault();
+            const unit = document.getElementById("fl-unit").value.trim();
+            const plate = document.getElementById("fl-plate").value.trim();
+            const checklistType = document.getElementById("fl-chk-type").value || detectChecklistTypeFromUnit(unit);
+            const hours = Number(document.getElementById("fl-hours").value);
+            state.fleet.unshift({
+              id: "FLT-" + Date.now(),
+              unit,
+              plate,
+              checklistType,
+              checklistData: null,
+              hours,
+              status: "Operativo",
+              lastCheck: new Date().toISOString().slice(0, 10),
+              notes: "Alta inicial",
+              photo: "",
+              docs: []
+            });
+            addLog("Flota", "Alta de equipo " + unit + " (Interno: " + plate + ") con " + hours + " hs/km");
             saveState();
             render();
           };
-        });
 
-        document.querySelectorAll("[data-check-fleet]").forEach(btn => {
-          btn.onclick = () => {
-            const eq = state.fleet.find(x => x.id === btn.dataset.checkFleet);
-            if (!eq) return;
-            const hrs = prompt("Nuevo horómetro/km para " + eq.unit + " (actual " + eq.hours + "):", eq.hours);
-            if (hrs === null) return;
-            const obs = prompt("Observación del checklist / mantenimiento:", eq.notes) || eq.notes;
-            eq.hours = Number(hrs) || eq.hours;
-            eq.notes = obs;
-            eq.lastCheck = new Date().toISOString().slice(0, 10);
-            addLog("Flota", "Control en " + eq.unit + " (Interno: " + eq.plate + "): " + eq.hours + " hs/km - " + obs);
-            saveState();
-            render();
-          };
-        });
+          document.querySelectorAll("[data-upload-fleet-photo]").forEach(inp => {
+            inp.onchange = async (e) => {
+              const file = e.target.files[0];
+              if (!file) return;
+              const eq = state.fleet.find(x => x.id === inp.dataset.uploadFleetPhoto);
+              if (!eq) return;
+              eq.photo = await compressImageFile(file);
+              addLog("Flota", "Foto cargada en equipo " + eq.unit + " (Interno: " + eq.plate + ")");
+              saveState();
+              render();
+            };
+          });
 
-        document.querySelectorAll("[data-toggle-fleet]").forEach(btn => {
-          btn.onclick = () => {
-            const eq = state.fleet.find(x => x.id === btn.dataset.toggleFleet);
-            if (!eq) return;
-            eq.status = eq.status === "Operativo" ? "En Mantenimiento" : "Operativo";
-            addLog("Flota", "Cambio de estado en " + eq.unit + " (Interno: " + eq.plate + ") a " + eq.status);
-            saveState();
-            render();
-          };
-        });
+          document.querySelectorAll("[data-upload-fleet-doc]").forEach(inp => {
+            inp.onchange = async (e) => {
+              const file = e.target.files[0];
+              if (!file) return;
+              const eq = state.fleet.find(x => x.id === inp.dataset.uploadFleetDoc);
+              if (!eq) return;
+              const label = prompt("Nombre del documento (ej: Seguro, Cédula, VTV, Certificación):", file.name) || file.name;
+              const pdfFlag = isPdfFile(file);
+              const dataUrl = pdfFlag ? await readFileAsDataURL(file) : await compressImageFile(file, 1200, 0.78);
+              if (!Array.isArray(eq.docs)) eq.docs = [];
+              eq.docs.push({ name: label.trim(), isPdf: pdfFlag, dataUrl });
+              addLog("Flota", 'Documento "' + label.trim() + '" cargado en ' + eq.unit + " (Interno: " + eq.plate + ")");
+              saveState();
+              render();
+            };
+          });
+
+          document.querySelectorAll("[data-open-fleet-doc]").forEach(btn => {
+            btn.onclick = () => {
+              const eq = state.fleet.find(x => x.id === btn.dataset.openFleetDoc);
+              const doc = eq && eq.docs ? eq.docs[Number(btn.dataset.docIdx)] : null;
+              if (doc) openPreviewModal(eq.unit + " - " + doc.name, doc.dataUrl, doc.isPdf, doc.name);
+            };
+          });
+
+          document.querySelectorAll("[data-del-fleet-doc]").forEach(btn => {
+            btn.onclick = () => {
+              if (!confirm("¿Eliminar este documento del equipo?")) return;
+              const eq = state.fleet.find(x => x.id === btn.dataset.delFleetDoc);
+              if (!eq || !eq.docs) return;
+              const removed = eq.docs.splice(Number(btn.dataset.docIdx), 1)[0];
+              if (removed) addLog("Flota", 'Documento "' + removed.name + '" eliminado de ' + eq.unit);
+              saveState();
+              render();
+            };
+          });
+
+          document.querySelectorAll("[data-edit-plate]").forEach(btn => {
+            btn.onclick = () => {
+              const eq = state.fleet.find(x => x.id === btn.dataset.editPlate);
+              if (!eq) return;
+              const nuevoInterno = prompt('Nuevo Interno / Dominio para "' + eq.unit + '":', eq.plate);
+              if (!nuevoInterno || !nuevoInterno.trim() || nuevoInterno.trim() === eq.plate) return;
+              const viejoInterno = eq.plate;
+              eq.plate = nuevoInterno.trim();
+              addLog("Flota", 'Interno actualizado en ' + eq.unit + ': "' + viejoInterno + '" -> "' + eq.plate + '"');
+              saveState();
+              render();
+            };
+          });
+
+          document.querySelectorAll("[data-rename-fleet]").forEach(btn => {
+            btn.onclick = () => {
+              const eq = state.fleet.find(x => x.id === btn.dataset.renameFleet);
+              if (!eq) return;
+              const nuevo = prompt("Nuevo nombre del equipo:", eq.unit);
+              if (!nuevo || !nuevo.trim()) return;
+              const viejo = eq.unit;
+              eq.unit = nuevo.trim();
+              if (!eq.checklistData) eq.checklistType = detectChecklistTypeFromUnit(eq.unit);
+              addLog("Flota", 'Equipo renombrado de "' + viejo + '" a "' + eq.unit + '" (Interno: ' + eq.plate + ")");
+              saveState();
+              render();
+            };
+          });
+
+          document.querySelectorAll("[data-del-fleet]").forEach(btn => {
+            btn.onclick = () => {
+              const idx = state.fleet.findIndex(x => x.id === btn.dataset.delFleet);
+              if (idx === -1) return;
+              const eq = state.fleet[idx];
+              if (!confirm('¿Eliminar el vehículo/equipo "' + eq.unit + '" (Interno: ' + eq.plate + ") de la flota?")) return;
+              state.fleet.splice(idx, 1);
+              addLog("Flota", "Baja/eliminación de equipo " + eq.unit + " (Interno: " + eq.plate + ")");
+              saveState();
+              render();
+            };
+          });
+
+          document.querySelectorAll("[data-check-fleet]").forEach(btn => {
+            btn.onclick = () => {
+              const eq = state.fleet.find(x => x.id === btn.dataset.checkFleet);
+              if (!eq) return;
+              const hrs = prompt("Nuevo horómetro/km para " + eq.unit + " (actual " + eq.hours + "):", eq.hours);
+              if (hrs === null) return;
+              const obs = prompt("Observación del checklist / mantenimiento:", eq.notes) || eq.notes;
+              eq.hours = Number(hrs) || eq.hours;
+              eq.notes = obs;
+              eq.lastCheck = new Date().toISOString().slice(0, 10);
+              addLog("Flota", "Control en " + eq.unit + " (Interno: " + eq.plate + "): " + eq.hours + " hs/km - " + obs);
+              saveState();
+              render();
+            };
+          });
+
+          document.querySelectorAll("[data-toggle-fleet]").forEach(btn => {
+            btn.onclick = () => {
+              const eq = state.fleet.find(x => x.id === btn.dataset.toggleFleet);
+              if (!eq) return;
+              eq.status = eq.status === "Operativo" ? "En Mantenimiento" : "Operativo";
+              addLog("Flota", "Cambio de estado en " + eq.unit + " (Interno: " + eq.plate + ") a " + eq.status);
+              saveState();
+              render();
+            };
+          });
+        }
       }
 
-      if (activeTab === "epp") {
+      if (activeTab === "epp" && !isChecklistOnly) {
         container.innerHTML =
           '<div class="space-y-4">' +
             '<div class="glass rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">' +
@@ -1890,7 +2092,7 @@
         });
       }
 
-      if (activeTab === "trazabilidad") {
+      if (activeTab === "trazabilidad" && !isChecklistOnly) {
         const deliveryLogs = state.logs.filter(isPanolDeliveryLog);
         container.innerHTML =
           '<div class="space-y-4">' +
@@ -1939,12 +2141,15 @@
         container.innerHTML =
           '<div class="space-y-4">' +
             '<div class="glass rounded-xl p-4 space-y-3">' +
-              '<h2 class="text-sm font-bold text-amber-400">Gestión de Usuarios (Mantiene trazabilidad histórica)</h2>' +
+              '<h2 class="text-sm font-bold text-amber-400">Gestión de Usuarios y Roles (Mantiene trazabilidad histórica)</h2>' +
+              '<p class="text-xs text-slate-400">• <strong>Operador Checklist Vehículos:</strong> solo puede realizar checklists de vehículos. • <strong>Pañolero:</strong> acceso a Pañoles, Flota, EPP y Trazabilidad, sin entrar en Usuarios y Config.</p>' +
               '<form id="form-add-user" class="grid grid-cols-1 sm:grid-cols-5 gap-2">' +
-                '<input id="u-id" type="text" placeholder="Usuario (ej: operador3)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+                '<input id="u-id" type="text" placeholder="Usuario (ej: chofer1 / panol2)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
                 '<input id="u-name" type="text" placeholder="Nombre completo" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
                 '<select id="u-role" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">' +
-                  '<option value="operador">Operador</option>' +
+                  '<option value="solo_checklist">Operador Checklist Vehículos</option>' +
+                  '<option value="panolero">Pañolero (Sin Config/Admin)</option>' +
+                  '<option value="operador">Operador Pañol / Flota</option>' +
                   '<option value="admin">Administrador</option>' +
                 '</select>' +
                 '<input id="u-pass" type="text" value="123" placeholder="Contraseña" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
@@ -1955,9 +2160,11 @@
                   const isProtected = u.id === "admin1" || u.id === currentUser.id;
                   return (
                     '<div class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">' +
-                      '<div>' +
-                        '<span class="font-bold text-white">' + escapeAttr(u.name) + '</span> <span class="text-slate-400">(@' + escapeAttr(u.id) + ' - ' + escapeAttr(u.roleLabel) + ')</span>' +
-                        (u.active === false ? '<span class="ml-2 px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px]">Deshabilitado</span>' : '') +
+                      '<div class="flex flex-wrap items-center gap-2">' +
+                        '<span class="font-bold text-white">' + escapeAttr(u.name) + '</span>' +
+                        '<span class="text-slate-400">(@' + escapeAttr(u.id) + ')</span>' +
+                        '<span class="px-2 py-0.5 rounded text-[10px] font-bold ' + getRoleBadgeClass(u.role) + '">' + escapeAttr(u.roleLabel) + '</span>' +
+                        (u.active === false ? '<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px]">Deshabilitado</span>' : '') +
                       '</div>' +
                       '<div class="flex items-center gap-1.5">' +
                         '<button data-edit-user="' + escapeAttr(u.id) + '" class="px-2.5 py-1 rounded bg-sky-600/30 hover:bg-sky-600 text-sky-200 font-semibold">Editar</button>' +
@@ -1991,11 +2198,11 @@
           e.preventDefault();
           const id = document.getElementById("u-id").value.trim().toLowerCase();
           const name = document.getElementById("u-name").value.trim();
-          const role = document.getElementById("u-role").value;
+          const role = normalizeRole(document.getElementById("u-role").value);
           const password = document.getElementById("u-pass").value.trim();
           if (state.users.some(x => x.id === id)) { alert("Ese ID de usuario ya existe."); return; }
-          state.users.push({ id, name, role, roleLabel: role === "admin" ? "Administrador" : "Operador", password, active: true });
-          addLog("Usuarios", "Alta de usuario " + name + " (@" + id + ")");
+          state.users.push({ id, name, role, roleLabel: getRoleLabel(role), password, active: true });
+          addLog("Usuarios", "Alta de usuario " + name + " (@" + id + ") con rol " + getRoleLabel(role));
           saveState();
           render();
         };
