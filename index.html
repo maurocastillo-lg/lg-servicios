@@ -9,6 +9,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { getStorage, ref as sRef, uploadString, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyByQSLvbJUWmk3H03lBJ-X4M887WtT0Uec",
@@ -24,10 +25,16 @@
     try {
       const app = initializeApp(firebaseConfig);
       const db = getDatabase(app);
+      const storage = getStorage(app);
       window._fbDb = db;
       window._fbRef = ref(db, "lg_servicios_data");
       window._fbSet = set;
       window._fbOnValue = onValue;
+      window._fbStorage = storage;
+      window._fbStorageRef = sRef;
+      window._fbUploadString = uploadString;
+      window._fbGetDownloadURL = getDownloadURL;
+      window._fbDeleteObject = deleteObject;
       window.dispatchEvent(new Event("firebase-ready"));
     } catch (e) {
       console.error("Error inicializando Firebase:", e);
@@ -107,7 +114,7 @@
           "Batería (bornes y sujeción)",
           "Neumáticos de carga (presión, dibujo y desgaste parejo) + auxilio",
           "Luces delanteras, posición, giros, balizas y freno",
-          "Escobillas limpiaparabrisas y lavado de parabrisas",
+          "Escobillas limpiaparabrisas y lavado de parabaparabrisas",
           "Frenos de servicio y freno de mano",
           "Dirección y tren delantero",
           "Puertas laterales corredizas y portones traseros (cierre/trabas)",
@@ -175,6 +182,40 @@
     let cloudConnected = false;
     let isRemoteUpdate = false;
     let loginAlertShownForSession = false;
+
+    function getFileSrc(entry) {
+      if (!entry) return "";
+      if (typeof entry === "string") return entry;
+      return entry.url || entry.dataUrl || "";
+    }
+
+    async function persistAttachment(folder, fileName, dataUrl) {
+      const cleanName = String(fileName || "archivo").replace(/[^a-zA-Z0-9._-]/g, "_");
+      const storagePath = "lg_servicios/" + folder + "/" + Date.now() + "_" + Math.random().toString(36).slice(2, 7) + "_" + cleanName;
+      if (window._fbStorage && window._fbStorageRef && window._fbUploadString && window._fbGetDownloadURL && typeof dataUrl === "string" && dataUrl.startsWith("data:")) {
+        try {
+          const sref = window._fbStorageRef(window._fbStorage, storagePath);
+          await window._fbUploadString(sref, dataUrl, "data_url");
+          const url = await window._fbGetDownloadURL(sref);
+          return { url, dataUrl: "", storagePath };
+        } catch (err) {
+          console.warn("Firebase Storage no disponible o sin permisos, usando respaldo directo:", err);
+        }
+      }
+      return { url: "", dataUrl, storagePath: "" };
+    }
+
+    async function removeStoredAttachment(entry) {
+      if (!entry || typeof entry !== "object" || !entry.storagePath) return;
+      if (window._fbStorage && window._fbStorageRef && window._fbDeleteObject) {
+        try {
+          const sref = window._fbStorageRef(window._fbStorage, entry.storagePath);
+          await window._fbDeleteObject(sref);
+        } catch (e) {
+          console.warn("No se pudo borrar el archivo de Storage:", e);
+        }
+      }
+    }
 
     function normalizeRole(role) {
       if (role === "admin" || role === "admin_coord" || role === "panolero" || role === "solo_checklist" || role === "operador") {
@@ -345,7 +386,7 @@
         { "Campo": "Último Control", "Valor": eq.lastCheck || "" },
         { "Campo": "Carga de Combustible", "Valor": getFuelSummaryText(eq) },
         { "Campo": "Observaciones / Último Control", "Valor": eq.notes || "" },
-        { "Campo": "Foto del Vehículo", "Valor": eq.photo ? "Cargada (incluida en exportación Word / PDF)" : "Sin foto" },
+        { "Campo": "Foto del Vehículo", "Valor": eq.photo ? "Cargada" : "Sin foto" },
         { "Campo": "Cantidad de Archivos Adjuntos", "Valor": docs.length }
       ];
       const wsInfo = XLSX.utils.json_to_sheet(infoRows);
@@ -373,7 +414,7 @@
           "Tipo": "Foto Principal Vehículo",
           "Nombre": "Foto_" + (eq.plate || eq.id) + ".jpg",
           "Formato": "Imagen",
-          "Estado": "Adjunta"
+          "Enlace": getFileSrc(eq.photo)
         });
       }
       docs.forEach((d, idx) => {
@@ -381,7 +422,7 @@
           "Tipo": d.isPdf ? "Documento PDF" : "Imagen / Documento",
           "Nombre": d.name || ("Adjunto_" + (idx + 1)),
           "Formato": d.isPdf ? "PDF" : "Imagen",
-          "Estado": d.dataUrl ? "Adjunto" : "Sin archivo"
+          "Enlace": getFileSrc(d)
         });
       });
       if (attachRows.length === 0) {
@@ -389,11 +430,11 @@
           "Tipo": "Sin adjuntos",
           "Nombre": "No hay foto ni archivos cargados en esta unidad",
           "Formato": "-",
-          "Estado": "-"
+          "Enlace": "-"
         });
       }
       const wsDocs = XLSX.utils.json_to_sheet(attachRows);
-      wsDocs["!cols"] = [{ wch: 24 }, { wch: 44 }, { wch: 16 }, { wch: 16 }];
+      wsDocs["!cols"] = [{ wch: 24 }, { wch: 44 }, { wch: 16 }, { wch: 60 }];
       XLSX.utils.book_append_sheet(wb, wsDocs, "Archivos_Adjuntos");
 
       const fileName = "Vehiculo_" + sanitizeFileSlug(eq.plate || eq.unit) + "_" + new Date().toISOString().slice(0, 10) + ".xlsx";
@@ -409,6 +450,7 @@
       const insSt = getDateAlertStatus(eq.insuranceDue).label;
       const docs = Array.isArray(eq.docs) ? eq.docs : [];
       const savedItems = (eq.checklistData && eq.checklistData.items) ? eq.checklistData.items : {};
+      const photoSrc = getFileSrc(eq.photo);
 
       const chkRowsHtml = tpl.items.map((label, idx) => {
         const entry = savedItems[label] || { status: "Sin registrar", obs: "" };
@@ -422,32 +464,33 @@
         );
       }).join("");
 
-      const mainPhotoHtml = eq.photo
-        ? '<div style="margin:12px 0;"><strong>Foto del Vehículo:</strong><br/><img src="' + eq.photo + '" style="max-width:340px;max-height:240px;border:1px solid #cbd5e1;border-radius:6px;margin-top:6px;" /></div>'
+      const mainPhotoHtml = photoSrc
+        ? '<div style="margin:12px 0;"><strong>Foto del Vehículo:</strong><br/><img src="' + escapeAttr(photoSrc) + '" style="max-width:340px;max-height:240px;border:1px solid #cbd5e1;border-radius:6px;margin-top:6px;" /></div>'
         : '<p style="color:#64748b;font-size:12px;">Sin foto principal cargada.</p>';
 
       const docsHtml = docs.length > 0
         ? docs.map((d, idx) => {
             const name = escapeAttr(d.name || ("Archivo_" + (idx + 1)));
-            if (!d.isPdf && d.dataUrl) {
+            const src = getFileSrc(d);
+            if (!d.isPdf && src) {
               return (
                 '<div style="margin:12px 0;padding:10px;border:1px solid #cbd5e1;border-radius:6px;">' +
                   '<div style="font-weight:bold;margin-bottom:6px;">[IMAGEN] ' + name + '</div>' +
-                  '<img src="' + d.dataUrl + '" style="max-width:360px;max-height:260px;border-radius:4px;" />' +
+                  '<img src="' + escapeAttr(src) + '" style="max-width:360px;max-height:260px;border-radius:4px;" />' +
                 '</div>'
               );
             }
             return (
               '<div style="margin:8px 0;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">' +
                 '<strong>[PDF] ' + name + '</strong>' +
-                (d.dataUrl ? ' — <a href="' + d.dataUrl + '" download="' + name + '" style="color:#0284c7;">Descargar PDF adjunto</a>' : ' (sin contenido)') +
+                (src ? ' — <a href="' + escapeAttr(src) + '" target="_blank" rel="noopener" download="' + name + '" style="color:#0284c7;">Abrir / Descargar PDF adjunto</a>' : ' (sin contenido)') +
               '</div>'
             );
           }).join("")
         : '<p style="color:#64748b;font-size:12px;">Sin archivos adjuntos en la unidad.</p>';
 
       const printScript = includePrintScript
-        ? '<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>'
+        ? '<script>window.onload=function(){setTimeout(function(){window.print();},350);};<\/script>'
         : '';
 
       return (
@@ -734,7 +777,7 @@
           location: typeof i.location === "string" ? i.location.trim() : "",
           stock: Number(i.stock || 0),
           minStock: Number(i.minStock || 2),
-          image: typeof i.image === "string" ? i.image : "",
+          image: typeof i.image === "string" || (i.image && typeof i.image === "object") ? i.image : "",
           pdf: i.pdf && typeof i.pdf === "object" ? i.pdf : null
         };
       });
@@ -757,8 +800,8 @@
         insuranceDue: typeof f.insuranceDue === "string" ? f.insuranceDue : "",
         checklistType: f.checklistType && CHECKLIST_TEMPLATES[f.checklistType] ? f.checklistType : detectChecklistTypeFromUnit(f.unit),
         checklistData: f.checklistData && typeof f.checklistData === "object" ? f.checklistData : null,
-        photo: typeof f.photo === "string" ? f.photo : "",
-        docs: Array.isArray(f.docs) ? f.docs : (f.docs && typeof f.docs === "object" ? Object.values(f.docs) : [])
+        photo: typeof f.photo === "string" || (f.photo && typeof f.photo === "object") ? f.photo : "",
+        docs: Array.isArray(f.docs) ? f.docs.filter(Boolean) : (f.docs && typeof f.docs === "object" ? Object.values(f.docs).filter(Boolean) : [])
       }));
 
       const spareRequests = normalizeArray(base.spareRequests, [], true).map(r => ({
@@ -818,7 +861,7 @@
         };
         window._fbSet(window._fbRef, payload).catch(err => {
           console.error("Error guardando en Firebase:", err);
-          alert("Aviso: el archivo adjunto es muy pesado para la nube. Probá con un archivo más liviano (hasta 2-3 MB).");
+          alert("No se pudo guardar en la nube. Verificá tu conexión o el tamaño de los archivos.");
         });
       }
     }
@@ -832,8 +875,8 @@
     }
 
     function compressImageFile(file, maxW, quality) {
-      const limitW = maxW || 900;
-      const q = quality || 0.72;
+      const limitW = maxW || 1100;
+      const q = quality || 0.78;
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (e) => {
@@ -881,8 +924,10 @@
 
     function readFileAsDataURL(file) {
       return new Promise((resolve, reject) => {
-        if (file.size > 3 * 1024 * 1024) {
-          alert("El archivo supera los 3 MB. Para sincronizar rápido en tiempo real, usá archivos de hasta 3 MB.");
+        if (file.size > 15 * 1024 * 1024) {
+          alert("El archivo supera los 15 MB. Seleccioná un archivo más liviano.");
+          reject(new Error("Archivo demasiado grande"));
+          return;
         }
         const reader = new FileReader();
         reader.onload = (e) => resolve(e.target.result);
@@ -900,7 +945,7 @@
             '<div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">' +
               '<div class="font-bold text-sm text-white truncate">' + title + '</div>' +
               '<div class="flex items-center gap-2">' +
-                '<a href="' + dataUrl + '" download="' + (fileName || "archivo") + '" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Descargar</a>' +
+                '<a href="' + dataUrl + '" target="_blank" rel="noopener" download="' + (fileName || "archivo") + '" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Descargar</a>' +
                 '<button id="close-preview-modal" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">Cerrar X</button>' +
               '</div>' +
             '</div>' +
@@ -1863,15 +1908,16 @@
                   state.spareRequests.map((r, rIdx) => {
                     const isPending = r.status !== "Atendida";
                     const att = r.attachment;
+                    const attSrc = getFileSrc(att);
                     let attHtml = '<span class="text-slate-500 text-[11px]">Sin archivo</span>';
-                    if (att && att.dataUrl) {
+                    if (att && attSrc) {
                       const canPreview = Boolean(att.isPdf || att.isImage);
                       attHtml =
                         '<div class="flex items-center gap-1.5 flex-wrap">' +
                           (canPreview
                             ? '<button type="button" data-preview-req="' + rIdx + '" class="px-2.5 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 text-[11px] font-semibold">Ver ' + escapeAttr(att.name || "Adjunto") + '</button>'
                             : '') +
-                          '<a href="' + att.dataUrl + '" download="' + escapeAttr(att.name || "adjunto") + '" class="px-2.5 py-1 rounded bg-sky-600/30 hover:bg-sky-600 text-sky-200 text-[11px] font-semibold">Descargar ' + escapeAttr(att.name || "Archivo") + '</a>' +
+                          '<a href="' + escapeAttr(attSrc) + '" target="_blank" rel="noopener" download="' + escapeAttr(att.name || "adjunto") + '" class="px-2.5 py-1 rounded bg-sky-600/30 hover:bg-sky-600 text-sky-200 text-[11px] font-semibold">Descargar ' + escapeAttr(att.name || "Archivo") + '</a>' +
                         '</div>';
                     }
                     return (
@@ -1928,17 +1974,25 @@
             if (fileLbl) fileLbl.textContent = "Ningún archivo adjunto";
             return;
           }
-          const imgFlag = isImageFile(f);
-          const pdfFlag = isPdfFile(f);
-          const dataUrl = imgFlag ? await compressImageFile(f, 1100, 0.78) : await readFileAsDataURL(f);
-          pendingAttachment = {
-            name: f.name,
-            type: f.type || "application/octet-stream",
-            isImage: imgFlag,
-            isPdf: pdfFlag,
-            dataUrl
-          };
-          if (fileLbl) fileLbl.textContent = "Adjunto: " + f.name;
+          try {
+            const imgFlag = isImageFile(f);
+            const pdfFlag = isPdfFile(f);
+            const rawData = imgFlag ? await compressImageFile(f, 1100, 0.78) : await readFileAsDataURL(f);
+            const stored = await persistAttachment("solicitudes", f.name, rawData);
+            pendingAttachment = {
+              name: f.name,
+              type: f.type || "application/octet-stream",
+              isImage: imgFlag,
+              isPdf: pdfFlag,
+              url: stored.url,
+              dataUrl: stored.dataUrl,
+              storagePath: stored.storagePath
+            };
+            if (fileLbl) fileLbl.textContent = "Adjunto: " + f.name;
+          } catch (err) {
+            console.error(err);
+            fileInp.value = "";
+          }
         };
       }
 
@@ -1985,10 +2039,11 @@
       document.querySelectorAll("[data-preview-req]").forEach(btn => {
         btn.onclick = () => {
           const req = state.spareRequests[Number(btn.dataset.previewReq)];
-          if (req && req.attachment && req.attachment.dataUrl) {
+          const src = req && req.attachment ? getFileSrc(req.attachment) : "";
+          if (src) {
             openPreviewModal(
               "Solicitud - " + req.part + " (" + (req.attachment.name || "Adjunto") + ")",
-              req.attachment.dataUrl,
+              src,
               Boolean(req.attachment.isPdf),
               req.attachment.name || "adjunto"
             );
@@ -2111,55 +2166,59 @@
                   '</tr>' +
                 '</thead>' +
                 '<tbody class="divide-y divide-slate-800/70">' +
-                  (filtered.length > 0 ? filtered.map(item =>
-                    '<tr class="hover:bg-slate-900/40">' +
-                      '<td class="p-3">' +
-                        '<div class="flex items-center gap-1.5">' +
-                          (item.image
-                            ? '<img src="' + item.image + '" data-view-img="' + item.id + '" class="w-10 h-10 rounded object-cover border border-slate-700 cursor-pointer" title="Clic para ampliar" />'
-                            : '<div class="w-10 h-10 rounded bg-slate-900 border border-slate-800 flex items-center justify-center text-[10px] text-slate-500">Sin foto</div>') +
-                          (!isReadOnlyPanol
-                            ? '<label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]" title="Subir imagen en cualquier formato">Foto<input type="file" accept="image/*" data-upload-item-img="' + item.id + '" class="hidden" /></label>'
-                            : '') +
-                        '</div>' +
-                      '</td>' +
-                      '<td class="p-3 text-slate-300">' + escapeAttr(item.panol) + '</td>' +
-                      '<td class="p-3 font-mono text-amber-400">' + escapeAttr(item.code) + '</td>' +
-                      '<td class="p-3 font-semibold text-white">' + escapeAttr(item.name) + '</td>' +
-                      '<td class="p-3 text-slate-200">' +
-                        '<div class="flex items-center gap-1.5">' +
-                          '<span class="truncate max-w-[130px]" title="' + escapeAttr(item.location || "Sin ubicación") + '">' + escapeAttr(item.location || "Sin ubicación") + '</span>' +
-                          (!isReadOnlyPanol
-                            ? '<button data-edit-item="' + item.id + '" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-amber-500/20 text-amber-300 border border-slate-700 text-[10px] font-bold shrink-0" title="Editar código, artículo y ubicación">Editar</button>'
-                            : '') +
-                        '</div>' +
-                      '</td>' +
-                      '<td class="p-3">' +
-                        '<div class="flex items-center gap-1.5">' +
-                          (item.pdf
-                            ? '<button data-view-item-pdf="' + item.id + '" class="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 font-semibold text-[11px]">Ver PDF</button>'
-                            : '<span class="text-slate-500 text-[11px]">Sin PDF</span>') +
-                          (!isReadOnlyPanol
-                            ? '<label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]" title="Adjuntar PDF">+ PDF<input type="file" accept="application/pdf,.pdf" data-upload-item-pdf="' + item.id + '" class="hidden" /></label>'
-                            : '') +
-                        '</div>' +
-                      '</td>' +
-                      '<td class="p-3">' +
-                        '<span class="px-2 py-0.5 rounded font-bold ' + (Number(item.stock) <= Number(item.minStock) ? "bg-rose-500/20 text-rose-300" : "bg-emerald-500/20 text-emerald-300") + '">' +
-                          formatStockNumber(item.stock) + ' ' + escapeAttr(item.unit || "unid.") +
-                        '</span>' +
-                      '</td>' +
-                      (!isReadOnlyPanol
-                        ? (
-                          '<td class="p-3 text-right space-x-1 whitespace-nowrap">' +
-                            '<button data-mov="in" data-id="' + item.id + '" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">+ Ingreso</button>' +
-                            '<button data-mov="out" data-id="' + item.id + '" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">- Egreso</button>' +
-                            (isAdmin ? '<button data-del-item="' + item.id + '" class="px-2 py-1 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200">X</button>' : '') +
-                          '</td>'
-                        )
-                        : '') +
-                    '</tr>'
-                  ).join("") : '<tr><td colspan="' + (isReadOnlyPanol ? "7" : "8") + '" class="p-6 text-center text-slate-400">No hay artículos cargados en este filtro/pañol.</td></tr>') +
+                  (filtered.length > 0 ? filtered.map(item => {
+                    const imgSrc = getFileSrc(item.image);
+                    const pdfSrc = getFileSrc(item.pdf);
+                    return (
+                      '<tr class="hover:bg-slate-900/40">' +
+                        '<td class="p-3">' +
+                          '<div class="flex items-center gap-1.5">' +
+                            (imgSrc
+                              ? '<img src="' + escapeAttr(imgSrc) + '" data-view-img="' + item.id + '" class="w-10 h-10 rounded object-cover border border-slate-700 cursor-pointer" title="Clic para ampliar" />'
+                              : '<div class="w-10 h-10 rounded bg-slate-900 border border-slate-800 flex items-center justify-center text-[10px] text-slate-500">Sin foto</div>') +
+                            (!isReadOnlyPanol
+                              ? '<label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]" title="Subir imagen en cualquier formato">Foto<input type="file" accept="image/*" data-upload-item-img="' + item.id + '" class="hidden" /></label>'
+                              : '') +
+                          '</div>' +
+                        '</td>' +
+                        '<td class="p-3 text-slate-300">' + escapeAttr(item.panol) + '</td>' +
+                        '<td class="p-3 font-mono text-amber-400">' + escapeAttr(item.code) + '</td>' +
+                        '<td class="p-3 font-semibold text-white">' + escapeAttr(item.name) + '</td>' +
+                        '<td class="p-3 text-slate-200">' +
+                          '<div class="flex items-center gap-1.5">' +
+                            '<span class="truncate max-w-[130px]" title="' + escapeAttr(item.location || "Sin ubicación") + '">' + escapeAttr(item.location || "Sin ubicación") + '</span>' +
+                            (!isReadOnlyPanol
+                              ? '<button data-edit-item="' + item.id + '" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-amber-500/20 text-amber-300 border border-slate-700 text-[10px] font-bold shrink-0" title="Editar código, artículo y ubicación">Editar</button>'
+                              : '') +
+                          '</div>' +
+                        '</td>' +
+                        '<td class="p-3">' +
+                          '<div class="flex items-center gap-1.5">' +
+                            (pdfSrc
+                              ? '<button data-view-item-pdf="' + item.id + '" class="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 font-semibold text-[11px]">Ver PDF</button>'
+                              : '<span class="text-slate-500 text-[11px]">Sin PDF</span>') +
+                            (!isReadOnlyPanol
+                              ? '<label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]" title="Adjuntar PDF">+ PDF<input type="file" accept="application/pdf,.pdf" data-upload-item-pdf="' + item.id + '" class="hidden" /></label>'
+                              : '') +
+                          '</div>' +
+                        '</td>' +
+                        '<td class="p-3">' +
+                          '<span class="px-2 py-0.5 rounded font-bold ' + (Number(item.stock) <= Number(item.minStock) ? "bg-rose-500/20 text-rose-300" : "bg-emerald-500/20 text-emerald-300") + '">' +
+                            formatStockNumber(item.stock) + ' ' + escapeAttr(item.unit || "unid.") +
+                          '</span>' +
+                        '</td>' +
+                        (!isReadOnlyPanol
+                          ? (
+                            '<td class="p-3 text-right space-x-1 whitespace-nowrap">' +
+                              '<button data-mov="in" data-id="' + item.id + '" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">+ Ingreso</button>' +
+                              '<button data-mov="out" data-id="' + item.id + '" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">- Egreso</button>' +
+                              (isAdmin ? '<button data-del-item="' + item.id + '" class="px-2 py-1 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200">X</button>' : '') +
+                            '</td>'
+                          )
+                          : '') +
+                      '</tr>'
+                    );
+                  }).join("") : '<tr><td colspan="' + (isReadOnlyPanol ? "7" : "8") + '" class="p-6 text-center text-slate-400">No hay artículos cargados en este filtro/pañol.</td></tr>') +
                 '</tbody>' +
               '</table>' +
             '</div>' +
@@ -2173,14 +2232,16 @@
         document.querySelectorAll("[data-view-img]").forEach(img => {
           img.onclick = () => {
             const item = state.inventory.find(x => x.id === img.dataset.viewImg);
-            if (item && item.image) openPreviewModal(item.code + " - " + item.name, item.image, false, item.code + ".jpg");
+            const src = item ? getFileSrc(item.image) : "";
+            if (src) openPreviewModal(item.code + " - " + item.name, src, false, item.code + ".jpg");
           };
         });
 
         document.querySelectorAll("[data-view-item-pdf]").forEach(btn => {
           btn.onclick = () => {
             const item = state.inventory.find(x => x.id === btn.dataset.viewItemPdf);
-            if (item && item.pdf) openPreviewModal(item.pdf.name || (item.code + ".pdf"), item.pdf.dataUrl, true, item.pdf.name || (item.code + ".pdf"));
+            const src = item && item.pdf ? getFileSrc(item.pdf) : "";
+            if (src) openPreviewModal(item.pdf.name || (item.code + ".pdf"), src, true, item.pdf.name || (item.code + ".pdf"));
           };
         });
 
@@ -2272,7 +2333,9 @@
               if (!file) return;
               const item = state.inventory.find(x => x.id === inp.dataset.uploadItemImg);
               if (!item) return;
-              item.image = await compressImageFile(file);
+              const compData = await compressImageFile(file);
+              const stored = await persistAttachment("panol_fotos", file.name, compData);
+              item.image = stored.url || stored.dataUrl;
               addLog("Pañol", "Foto cargada en artículo [" + item.code + "] " + item.name);
               saveState();
               render();
@@ -2285,11 +2348,16 @@
               if (!file) return;
               const item = state.inventory.find(x => x.id === inp.dataset.uploadItemPdf);
               if (!item) return;
-              const dataUrl = await readFileAsDataURL(file);
-              item.pdf = { name: file.name, dataUrl };
-              addLog("Pañol", 'PDF "' + file.name + '" adjuntado en [' + item.code + "] " + item.name);
-              saveState();
-              render();
+              try {
+                const rawData = await readFileAsDataURL(file);
+                const stored = await persistAttachment("panol_pdfs", file.name, rawData);
+                item.pdf = { name: file.name, url: stored.url, dataUrl: stored.dataUrl, storagePath: stored.storagePath };
+                addLog("Pañol", 'PDF "' + file.name + '" adjuntado en [' + item.code + "] " + item.name);
+                saveState();
+                render();
+              } catch (err) {
+                console.error(err);
+              }
             };
           });
 
@@ -2371,6 +2439,7 @@
 
                 const vtvSt = getDateAlertStatus(eq.vtvDue);
                 const insSt = getDateAlertStatus(eq.insuranceDue);
+                const photoSrc = getFileSrc(eq.photo);
 
                 const datesBoxHtml =
                   '<div class="flex flex-wrap items-center gap-2 pt-1 text-[11px]">' +
@@ -2432,14 +2501,14 @@
 
                 const photoHtml = isChecklistOnly
                   ? (
-                    eq.photo
-                      ? '<img src="' + eq.photo + '" data-view-fleet-photo="' + eq.id + '" class="w-20 h-20 rounded-xl object-cover border border-slate-700 cursor-pointer shrink-0" title="Clic para ampliar foto" />'
+                    photoSrc
+                      ? '<img src="' + escapeAttr(photoSrc) + '" data-view-fleet-photo="' + eq.id + '" class="w-20 h-20 rounded-xl object-cover border border-slate-700 cursor-pointer shrink-0" title="Clic para ampliar foto" />'
                       : '<div class="w-20 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[11px] text-slate-500 text-center p-1 shrink-0">Sin foto equipo</div>'
                   )
                   : (
                     '<div class="shrink-0">' +
-                      (eq.photo
-                        ? '<img src="' + eq.photo + '" data-view-fleet-photo="' + eq.id + '" class="w-20 h-20 rounded-xl object-cover border border-slate-700 cursor-pointer" title="Clic para ampliar foto" />'
+                      (photoSrc
+                        ? '<img src="' + escapeAttr(photoSrc) + '" data-view-fleet-photo="' + eq.id + '" class="w-20 h-20 rounded-xl object-cover border border-slate-700 cursor-pointer" title="Clic para ampliar foto" />'
                         : '<div class="w-20 h-20 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-[11px] text-slate-500 text-center p-1">Sin foto equipo</div>') +
                       '<label class="mt-1.5 block text-center px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px] font-semibold">' +
                         'Subir Foto<input type="file" accept="image/*" data-upload-fleet-photo="' + eq.id + '" class="hidden" />' +
@@ -2501,7 +2570,8 @@
         document.querySelectorAll("[data-view-fleet-photo]").forEach(img => {
           img.onclick = () => {
             const eq = state.fleet.find(x => x.id === img.dataset.viewFleetPhoto);
-            if (eq && eq.photo) openPreviewModal(eq.unit + " (Interno: " + eq.plate + ")", eq.photo, false, eq.plate + ".jpg");
+            const src = eq ? getFileSrc(eq.photo) : "";
+            if (src) openPreviewModal(eq.unit + " (Interno: " + eq.plate + ")", src, false, eq.plate + ".jpg");
           };
         });
 
@@ -2553,7 +2623,9 @@
               if (!file) return;
               const eq = state.fleet.find(x => x.id === inp.dataset.uploadFleetPhoto);
               if (!eq) return;
-              eq.photo = await compressImageFile(file);
+              const compData = await compressImageFile(file);
+              const stored = await persistAttachment("flota_fotos", file.name, compData);
+              eq.photo = stored.url || stored.dataUrl;
               addLog("Flota", "Foto cargada en equipo " + eq.unit + " (Interno: " + eq.plate + ")");
               saveState();
               render();
@@ -2568,12 +2640,23 @@
               if (!eq) return;
               const label = prompt("Nombre del documento (ej: Seguro, Cédula, VTV, Certificación):", file.name) || file.name;
               const pdfFlag = isPdfFile(file);
-              const dataUrl = pdfFlag ? await readFileAsDataURL(file) : await compressImageFile(file, 1200, 0.78);
-              if (!Array.isArray(eq.docs)) eq.docs = [];
-              eq.docs.push({ name: label.trim(), isPdf: pdfFlag, dataUrl });
-              addLog("Flota", 'Documento "' + label.trim() + '" cargado en ' + eq.unit + " (Interno: " + eq.plate + ")");
-              saveState();
-              render();
+              try {
+                const rawData = pdfFlag ? await readFileAsDataURL(file) : await compressImageFile(file, 1200, 0.78);
+                const stored = await persistAttachment("flota_docs", file.name, rawData);
+                if (!Array.isArray(eq.docs)) eq.docs = [];
+                eq.docs.push({
+                  name: label.trim(),
+                  isPdf: pdfFlag,
+                  url: stored.url,
+                  dataUrl: stored.dataUrl,
+                  storagePath: stored.storagePath
+                });
+                addLog("Flota", 'Documento "' + label.trim() + '" cargado en ' + eq.unit + " (Interno: " + eq.plate + ")");
+                saveState();
+                render();
+              } catch (err) {
+                console.error(err);
+              }
             };
           });
 
@@ -2581,17 +2664,21 @@
             btn.onclick = () => {
               const eq = state.fleet.find(x => x.id === btn.dataset.openFleetDoc);
               const doc = eq && eq.docs ? eq.docs[Number(btn.dataset.docIdx)] : null;
-              if (doc) openPreviewModal(eq.unit + " - " + doc.name, doc.dataUrl, doc.isPdf, doc.name);
+              const src = doc ? getFileSrc(doc) : "";
+              if (src) openPreviewModal(eq.unit + " - " + doc.name, src, doc.isPdf, doc.name);
             };
           });
 
           document.querySelectorAll("[data-del-fleet-doc]").forEach(btn => {
-            btn.onclick = () => {
+            btn.onclick = async () => {
               if (!confirm("¿Eliminar este documento del equipo?")) return;
               const eq = state.fleet.find(x => x.id === btn.dataset.delFleetDoc);
               if (!eq || !eq.docs) return;
               const removed = eq.docs.splice(Number(btn.dataset.docIdx), 1)[0];
-              if (removed) addLog("Flota", 'Documento "' + removed.name + '" eliminado de ' + eq.unit);
+              if (removed) {
+                await removeStoredAttachment(removed);
+                addLog("Flota", 'Documento "' + removed.name + '" eliminado de ' + eq.unit);
+              }
               saveState();
               render();
             };
@@ -2698,30 +2785,33 @@
                   '</tr>' +
                 '</thead>' +
                 '<tbody class="divide-y divide-slate-800/70">' +
-                  (state.epp.length > 0 ? state.epp.map(e =>
-                    '<tr>' +
-                      '<td class="p-3 text-slate-400">' + e.date + '</td>' +
-                      '<td class="p-3 font-semibold text-white">' + escapeAttr(e.worker) + '</td>' +
-                      '<td class="p-3 text-slate-200">' + escapeAttr(e.item) + '</td>' +
-                      '<td class="p-3 text-amber-400 font-bold">' + e.qty + '</td>' +
-                      '<td class="p-3">' +
-                        '<div class="flex items-center gap-1.5 flex-wrap">' +
-                          (e.doc
-                            ? '<button data-view-epp-doc="' + e.id + '" class="px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 text-[11px] font-semibold">' +
-                                (e.doc.isPdf ? "[PDF] " : "[IMG] ") + 'Ver Constancia' +
-                              '</button>'
-                            : '<span class="text-slate-500 text-[11px]">Sin adjunto</span>') +
-                          '<label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]" title="Subir imagen en cualquier formato o PDF">' +
-                            '+ Subir Img/PDF<input type="file" accept="image/*,application/pdf,.pdf" data-upload-epp-doc="' + e.id + '" class="hidden" />' +
-                          '</label>' +
-                        '</div>' +
-                      '</td>' +
-                      '<td class="p-3 text-slate-400">' + escapeAttr(e.deliveredBy) + '</td>' +
-                      '<td class="p-3 text-right">' +
-                        '<button data-del-epp="' + e.id + '" class="px-2.5 py-1 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200 font-bold" title="Eliminar registro EPP">Eliminar</button>' +
-                      '</td>' +
-                    '</tr>'
-                  ).join("") : '<tr><td colspan="7" class="p-6 text-center text-slate-400">No hay entregas de EPP registradas. Usá el formulario superior para agregar una nueva.</td></tr>') +
+                  (state.epp.length > 0 ? state.epp.map(e => {
+                    const docSrc = getFileSrc(e.doc);
+                    return (
+                      '<tr>' +
+                        '<td class="p-3 text-slate-400">' + e.date + '</td>' +
+                        '<td class="p-3 font-semibold text-white">' + escapeAttr(e.worker) + '</td>' +
+                        '<td class="p-3 text-slate-200">' + escapeAttr(e.item) + '</td>' +
+                        '<td class="p-3 text-amber-400 font-bold">' + e.qty + '</td>' +
+                        '<td class="p-3">' +
+                          '<div class="flex items-center gap-1.5 flex-wrap">' +
+                            (docSrc
+                              ? '<button data-view-epp-doc="' + e.id + '" class="px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 text-[11px] font-semibold">' +
+                                  (e.doc.isPdf ? "[PDF] " : "[IMG] ") + 'Ver Constancia' +
+                                '</button>'
+                              : '<span class="text-slate-500 text-[11px]">Sin adjunto</span>') +
+                            '<label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]" title="Subir imagen en cualquier formato o PDF">' +
+                              '+ Subir Img/PDF<input type="file" accept="image/*,application/pdf,.pdf" data-upload-epp-doc="' + e.id + '" class="hidden" />' +
+                            '</label>' +
+                          '</div>' +
+                        '</td>' +
+                        '<td class="p-3 text-slate-400">' + escapeAttr(e.deliveredBy) + '</td>' +
+                        '<td class="p-3 text-right">' +
+                          '<button data-del-epp="' + e.id + '" class="px-2.5 py-1 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200 font-bold" title="Eliminar registro EPP">Eliminar</button>' +
+                        '</td>' +
+                      '</tr>'
+                    );
+                  }).join("") : '<tr><td colspan="7" class="p-6 text-center text-slate-400">No hay entregas de EPP registradas. Usá el formulario superior para agregar una nueva.</td></tr>') +
                 '</tbody>' +
               '</table>' +
             '</div>' +
@@ -2750,27 +2840,34 @@
             const rec = state.epp.find(x => x.id === inp.dataset.uploadEppDoc);
             if (!rec) return;
             const pdfFlag = isPdfFile(file);
-            const dataUrl = pdfFlag ? await readFileAsDataURL(file) : await compressImageFile(file, 1200, 0.78);
-            rec.doc = { name: file.name, isPdf: pdfFlag, dataUrl };
-            addLog("EPP", 'Constancia (' + (pdfFlag ? "PDF" : "Imagen") + ') "' + file.name + '" adjuntada en entrega EPP de ' + rec.worker);
-            saveState();
-            render();
+            try {
+              const rawData = pdfFlag ? await readFileAsDataURL(file) : await compressImageFile(file, 1200, 0.78);
+              const stored = await persistAttachment("epp_docs", file.name, rawData);
+              rec.doc = { name: file.name, isPdf: pdfFlag, url: stored.url, dataUrl: stored.dataUrl, storagePath: stored.storagePath };
+              addLog("EPP", 'Constancia (' + (pdfFlag ? "PDF" : "Imagen") + ') "' + file.name + '" adjuntada en entrega EPP de ' + rec.worker);
+              saveState();
+              render();
+            } catch (err) {
+              console.error(err);
+            }
           };
         });
 
         document.querySelectorAll("[data-view-epp-doc]").forEach(btn => {
           btn.onclick = () => {
             const rec = state.epp.find(x => x.id === btn.dataset.viewEppDoc);
-            if (rec && rec.doc) openPreviewModal("EPP - " + rec.worker + " (" + rec.doc.name + ")", rec.doc.dataUrl, rec.doc.isPdf, rec.doc.name);
+            const src = rec && rec.doc ? getFileSrc(rec.doc) : "";
+            if (src) openPreviewModal("EPP - " + rec.worker + " (" + rec.doc.name + ")", src, rec.doc.isPdf, rec.doc.name);
           };
         });
 
         document.querySelectorAll("[data-del-epp]").forEach(btn => {
-          btn.onclick = () => {
+          btn.onclick = async () => {
             if (!confirm("¿Eliminar este registro de entrega de EPP?")) return;
             const idx = state.epp.findIndex(x => x.id === btn.dataset.delEpp);
             if (idx > -1) {
               const removed = state.epp.splice(idx, 1)[0];
+              if (removed && removed.doc) await removeStoredAttachment(removed.doc);
               if (state.epp.length === 0) state.eppCleared = true;
               addLog("EPP", "Eliminación de registro EPP: " + removed.qty + "x " + removed.item + " (" + removed.worker + ")");
               saveState();
