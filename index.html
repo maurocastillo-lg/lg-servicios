@@ -220,6 +220,12 @@
       return r === "admin" || r === "panolero" || r === "admin_coord";
     }
 
+    function canExportVehicleInfo(user) {
+      if (!user) return false;
+      const r = normalizeRole(user.role);
+      return r === "admin" || r === "panolero" || r === "admin_coord";
+    }
+
     function canCreateSpareRequests(user) {
       if (!user) return false;
       const r = normalizeRole(user.role);
@@ -294,6 +300,225 @@
 
     function escapeAttr(str) {
       return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function sanitizeFileSlug(str) {
+      return String(str || "vehiculo")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9_-]+/g, "_")
+        .replace(/^_+|_+$/g, "") || "vehiculo";
+    }
+
+    function getFuelSummaryText(eq) {
+      const fuel = eq && eq.checklistData && eq.checklistData.fuel;
+      if (!fuel || !fuel.loaded) return "Sin registro en último checklist";
+      if (fuel.loaded !== "Si") return "No";
+      const parts = ["Si"];
+      if (fuel.invoiceNumber) parts.push("Fact/Ticket: " + fuel.invoiceNumber);
+      if (fuel.liters !== "" && fuel.liters !== undefined) parts.push("Litros: " + fuel.liters + " L");
+      if (fuel.totalAmount !== "" && fuel.totalAmount !== undefined) parts.push("Importe: $" + fuel.totalAmount);
+      return parts.join(" | ");
+    }
+
+    function exportVehicleToExcel(eq) {
+      if (!canExportVehicleInfo(currentUser)) {
+        alert("Solo Pañolero, Administración / Coordinación y Administrador pueden exportar información de vehículos.");
+        return;
+      }
+      if (typeof XLSX === "undefined") {
+        alert("No se pudo cargar el generador de Excel. Verificá tu conexión a internet.");
+        return;
+      }
+      const wb = XLSX.utils.book_new();
+      const tpl = CHECKLIST_TEMPLATES[eq.checklistType] || CHECKLIST_TEMPLATES.general;
+      const docs = Array.isArray(eq.docs) ? eq.docs : [];
+
+      const infoRows = [
+        { "Campo": "ID Equipo", "Valor": eq.id || "" },
+        { "Campo": "Vehículo / Equipo", "Valor": eq.unit || "" },
+        { "Campo": "Interno / Dominio", "Valor": eq.plate || "" },
+        { "Campo": "Estado", "Valor": eq.status || "" },
+        { "Campo": "Horómetro / Kilometraje", "Valor": eq.hours ?? "" },
+        { "Campo": "Vencimiento VTV / RTO", "Valor": eq.vtvDue || "Sin fecha" },
+        { "Campo": "Vencimiento Póliza Seguro", "Valor": eq.insuranceDue || "Sin fecha" },
+        { "Campo": "Último Control", "Valor": eq.lastCheck || "" },
+        { "Campo": "Carga de Combustible", "Valor": getFuelSummaryText(eq) },
+        { "Campo": "Observaciones / Último Control", "Valor": eq.notes || "" },
+        { "Campo": "Foto del Vehículo", "Valor": eq.photo ? "Cargada (incluida en exportación Word / PDF)" : "Sin foto" },
+        { "Campo": "Cantidad de Archivos Adjuntos", "Valor": docs.length }
+      ];
+      const wsInfo = XLSX.utils.json_to_sheet(infoRows);
+      wsInfo["!cols"] = [{ wch: 32 }, { wch: 64 }];
+      XLSX.utils.book_append_sheet(wb, wsInfo, "Ficha_Vehiculo");
+
+      const savedItems = (eq.checklistData && eq.checklistData.items) ? eq.checklistData.items : {};
+      const chkRows = tpl.items.map((label, idx) => {
+        const entry = savedItems[label] || { status: "Sin registrar", obs: "" };
+        return {
+          "N.º": idx + 1,
+          "Planilla": tpl.label,
+          "Punto de Control": label,
+          "Estado": entry.status,
+          "Observación": entry.obs || ""
+        };
+      });
+      const wsChk = XLSX.utils.json_to_sheet(chkRows);
+      wsChk["!cols"] = [{ wch: 7 }, { wch: 34 }, { wch: 52 }, { wch: 16 }, { wch: 42 }];
+      XLSX.utils.book_append_sheet(wb, wsChk, "Checklist");
+
+      const attachRows = [];
+      if (eq.photo) {
+        attachRows.push({
+          "Tipo": "Foto Principal Vehículo",
+          "Nombre": "Foto_" + (eq.plate || eq.id) + ".jpg",
+          "Formato": "Imagen",
+          "Estado": "Adjunta"
+        });
+      }
+      docs.forEach((d, idx) => {
+        attachRows.push({
+          "Tipo": d.isPdf ? "Documento PDF" : "Imagen / Documento",
+          "Nombre": d.name || ("Adjunto_" + (idx + 1)),
+          "Formato": d.isPdf ? "PDF" : "Imagen",
+          "Estado": d.dataUrl ? "Adjunto" : "Sin archivo"
+        });
+      });
+      if (attachRows.length === 0) {
+        attachRows.push({
+          "Tipo": "Sin adjuntos",
+          "Nombre": "No hay foto ni archivos cargados en esta unidad",
+          "Formato": "-",
+          "Estado": "-"
+        });
+      }
+      const wsDocs = XLSX.utils.json_to_sheet(attachRows);
+      wsDocs["!cols"] = [{ wch: 24 }, { wch: 44 }, { wch: 16 }, { wch: 16 }];
+      XLSX.utils.book_append_sheet(wb, wsDocs, "Archivos_Adjuntos");
+
+      const fileName = "Vehiculo_" + sanitizeFileSlug(eq.plate || eq.unit) + "_" + new Date().toISOString().slice(0, 10) + ".xlsx";
+      XLSX.writeFile(wb, fileName);
+      addLog("Flota", "Exportación Excel (.xlsx) de vehículo " + eq.unit + " (Interno: " + eq.plate + ")");
+      saveState();
+      render();
+    }
+
+    function buildVehicleReportHtml(eq, includePrintScript) {
+      const tpl = CHECKLIST_TEMPLATES[eq.checklistType] || CHECKLIST_TEMPLATES.general;
+      const vtvSt = getDateAlertStatus(eq.vtvDue).label;
+      const insSt = getDateAlertStatus(eq.insuranceDue).label;
+      const docs = Array.isArray(eq.docs) ? eq.docs : [];
+      const savedItems = (eq.checklistData && eq.checklistData.items) ? eq.checklistData.items : {};
+
+      const chkRowsHtml = tpl.items.map((label, idx) => {
+        const entry = savedItems[label] || { status: "Sin registrar", obs: "" };
+        return (
+          '<tr>' +
+            '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + (idx + 1) + '</td>' +
+            '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + escapeAttr(label) + '</td>' +
+            '<td style="padding:6px 8px;border:1px solid #cbd5e1;font-weight:bold;">' + escapeAttr(entry.status) + '</td>' +
+            '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + escapeAttr(entry.obs || "-") + '</td>' +
+          '</tr>'
+        );
+      }).join("");
+
+      const mainPhotoHtml = eq.photo
+        ? '<div style="margin:12px 0;"><strong>Foto del Vehículo:</strong><br/><img src="' + eq.photo + '" style="max-width:340px;max-height:240px;border:1px solid #cbd5e1;border-radius:6px;margin-top:6px;" /></div>'
+        : '<p style="color:#64748b;font-size:12px;">Sin foto principal cargada.</p>';
+
+      const docsHtml = docs.length > 0
+        ? docs.map((d, idx) => {
+            const name = escapeAttr(d.name || ("Archivo_" + (idx + 1)));
+            if (!d.isPdf && d.dataUrl) {
+              return (
+                '<div style="margin:12px 0;padding:10px;border:1px solid #cbd5e1;border-radius:6px;">' +
+                  '<div style="font-weight:bold;margin-bottom:6px;">[IMAGEN] ' + name + '</div>' +
+                  '<img src="' + d.dataUrl + '" style="max-width:360px;max-height:260px;border-radius:4px;" />' +
+                '</div>'
+              );
+            }
+            return (
+              '<div style="margin:8px 0;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">' +
+                '<strong>[PDF] ' + name + '</strong>' +
+                (d.dataUrl ? ' — <a href="' + d.dataUrl + '" download="' + name + '" style="color:#0284c7;">Descargar PDF adjunto</a>' : ' (sin contenido)') +
+              '</div>'
+            );
+          }).join("")
+        : '<p style="color:#64748b;font-size:12px;">Sin archivos adjuntos en la unidad.</p>';
+
+      const printScript = includePrintScript
+        ? '<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>'
+        : '';
+
+      return (
+        '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"/><title>Ficha Vehículo - ' + escapeAttr(eq.unit) + '</title>' +
+        '<style>body{font-family:Arial,sans-serif;color:#0f172a;padding:24px;max-width:900px;margin:0 auto;}' +
+        'h1{font-size:20px;margin-bottom:4px;}h2{font-size:15px;margin-top:20px;border-bottom:1px solid #cbd5e1;padding-bottom:4px;}' +
+        'table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;}' +
+        'th{background:#f1f5f9;text-align:left;padding:6px 8px;border:1px solid #cbd5e1;}</style></head><body>' +
+        '<h1>LG SERVICIOS — INFORME COMPLETO DE VEHÍCULO</h1>' +
+        '<div style="font-size:12px;color:#475569;margin-bottom:14px;">Generado el ' + new Date().toLocaleString("es-AR") + '</div>' +
+        '<h2>1. Datos Generales y Vencimientos</h2>' +
+        '<table><tbody>' +
+          '<tr><th style="width:220px;">Vehículo / Equipo</th><td>' + escapeAttr(eq.unit) + '</td></tr>' +
+          '<tr><th>Interno / Dominio</th><td>' + escapeAttr(eq.plate) + '</td></tr>' +
+          '<tr><th>Estado</th><td>' + escapeAttr(eq.status) + '</td></tr>' +
+          '<tr><th>Horómetro / Kilometraje</th><td>' + escapeAttr(eq.hours) + '</td></tr>' +
+          '<tr><th>Vencimiento VTV / RTO</th><td>' + escapeAttr(vtvSt) + '</td></tr>' +
+          '<tr><th>Vencimiento Póliza Seguro</th><td>' + escapeAttr(insSt) + '</td></tr>' +
+          '<tr><th>Último Control</th><td>' + escapeAttr(eq.lastCheck || "-") + '</td></tr>' +
+          '<tr><th>Carga de Combustible</th><td>' + escapeAttr(getFuelSummaryText(eq)) + '</td></tr>' +
+          '<tr><th>Observaciones</th><td>' + escapeAttr(eq.notes || "-") + '</td></tr>' +
+        '</tbody></table>' +
+        '<h2>2. Imágenes y Archivos Cargados</h2>' +
+        mainPhotoHtml +
+        docsHtml +
+        '<h2>3. Checklist (' + escapeAttr(tpl.label) + ')</h2>' +
+        '<table><thead><tr><th style="width:45px;">#</th><th>Ítem</th><th style="width:110px;">Estado</th><th>Observación</th></tr></thead><tbody>' +
+        chkRowsHtml +
+        '</tbody></table>' +
+        printScript +
+        '</body></html>'
+      );
+    }
+
+    function exportVehicleToWord(eq) {
+      if (!canExportVehicleInfo(currentUser)) {
+        alert("Solo Pañolero, Administración / Coordinación y Administrador pueden exportar información de vehículos.");
+        return;
+      }
+      const htmlContent = buildVehicleReportHtml(eq, false);
+      const blob = new Blob(["\ufeff" + htmlContent], { type: "application/msword;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "Vehiculo_" + sanitizeFileSlug(eq.plate || eq.unit) + "_" + new Date().toISOString().slice(0, 10) + ".doc";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      addLog("Flota", "Exportación Word (.doc) de vehículo " + eq.unit + " (Interno: " + eq.plate + ")");
+      saveState();
+      render();
+    }
+
+    function exportVehicleToPdf(eq) {
+      if (!canExportVehicleInfo(currentUser)) {
+        alert("Solo Pañolero, Administración / Coordinación y Administrador pueden exportar información de vehículos.");
+        return;
+      }
+      const printHtml = buildVehicleReportHtml(eq, true);
+      const win = window.open("", "_blank");
+      if (!win) {
+        alert("El navegador bloqueó la ventana emergente. Habilitá las ventanas emergentes para exportar a PDF.");
+        return;
+      }
+      win.document.open();
+      win.document.write(printHtml);
+      win.document.close();
+      addLog("Flota", "Exportación PDF de vehículo " + eq.unit + " (Interno: " + eq.plate + ")");
+      saveState();
+      render();
     }
 
     function isPdfFile(file) {
@@ -1792,6 +2017,7 @@
       const isChecklistOnly = userRole === "solo_checklist";
       const isReadOnlyPanol = isAdminCoord;
       const editFleetDatesAllowed = canEditFleetDates(currentUser);
+      const exportVehicleAllowed = canExportVehicleInfo(currentUser);
 
       if (activeTab === "admin_coord" && (isAdminCoord || isAdmin)) {
         container.innerHTML =
@@ -2114,7 +2340,7 @@
                 '<p class="text-xs text-slate-400">' +
                   (isChecklistOnly
                     ? "Realizá el checklist diario de vehículos (Hilux, Fiorino y General) con carga de combustible"
-                    : "Gestión de unidades, vencimientos de VTV/RTO y Póliza de Seguro, checklists y documentación") +
+                    : "Gestión de unidades, vencimientos de VTV/RTO y Póliza de Seguro, checklists, documentación y exportación") +
                 '</p>' +
               '</div>' +
               (!isChecklistOnly
@@ -2155,6 +2381,17 @@
                       : '') +
                   '</div>';
 
+                const exportButtonsHtml = exportVehicleAllowed
+                  ? (
+                    '<div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80">' +
+                      '<span class="text-[11px] font-bold text-slate-400 mr-1">Exportar ficha completa:</span>' +
+                      '<button type="button" data-exp-veh-xls="' + eq.id + '" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold">Excel (.xlsx)</button>' +
+                      '<button type="button" data-exp-veh-doc="' + eq.id + '" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold">Word (.doc)</button>' +
+                      '<button type="button" data-exp-veh-pdf="' + eq.id + '" class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold">PDF</button>' +
+                    '</div>'
+                  )
+                  : "";
+
                 const actionsHtml = isChecklistOnly
                   ? (
                     '<div class="flex flex-wrap gap-2 pt-1 border-t border-slate-800">' +
@@ -2189,7 +2426,8 @@
                       '<button data-edit-plate="' + eq.id + '" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-semibold">Editar Interno</button>' +
                       '<button data-rename-fleet="' + eq.id + '" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs">Editar Nombre</button>' +
                       '<button data-del-fleet="' + eq.id + '" class="px-3 py-1.5 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200 text-xs font-semibold">Eliminar</button>' +
-                    '</div>'
+                    '</div>' +
+                    exportButtonsHtml
                   );
 
                 const photoHtml = isChecklistOnly
@@ -2237,6 +2475,27 @@
 
         document.querySelectorAll("[data-edit-fleet-dates]").forEach(btn => {
           btn.onclick = () => openEditFleetDatesModal(btn.dataset.editFleetDates);
+        });
+
+        document.querySelectorAll("[data-exp-veh-xls]").forEach(btn => {
+          btn.onclick = () => {
+            const eq = state.fleet.find(x => x.id === btn.dataset.expVehXls);
+            if (eq) exportVehicleToExcel(eq);
+          };
+        });
+
+        document.querySelectorAll("[data-exp-veh-doc]").forEach(btn => {
+          btn.onclick = () => {
+            const eq = state.fleet.find(x => x.id === btn.dataset.expVehDoc);
+            if (eq) exportVehicleToWord(eq);
+          };
+        });
+
+        document.querySelectorAll("[data-exp-veh-pdf]").forEach(btn => {
+          btn.onclick = () => {
+            const eq = state.fleet.find(x => x.id === btn.dataset.expVehPdf);
+            if (eq) exportVehicleToPdf(eq);
+          };
         });
 
         document.querySelectorAll("[data-view-fleet-photo]").forEach(img => {
