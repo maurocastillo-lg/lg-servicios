@@ -56,6 +56,7 @@
 
     const ROLE_META = {
       admin: { label: "Administrador", badgeClass: "bg-amber-500/20 text-amber-300" },
+      admin_coord: { label: "Administración / Coordinación", badgeClass: "bg-indigo-500/20 text-indigo-300" },
       panolero: { label: "Pañolero", badgeClass: "bg-emerald-500/20 text-emerald-300" },
       operador: { label: "Operador Pañol / Flota", badgeClass: "bg-sky-500/20 text-sky-300" },
       solo_checklist: { label: "Operador Checklist Vehículos", badgeClass: "bg-purple-500/20 text-purple-300" }
@@ -137,6 +138,7 @@
       users: [
         { id: "admin1", name: "Mauro Castillo LG", role: "admin", roleLabel: "Administrador Principal", password: "123", active: true },
         { id: "admin2", name: "Administrador Secundario LG", role: "admin", roleLabel: "Administrador Secundario", password: "123", active: true },
+        { id: "coord1", name: "Coordinación / Administración", role: "admin_coord", roleLabel: "Administración / Coordinación", password: "123", active: true },
         { id: "panolero1", name: "Pañolero General", role: "panolero", roleLabel: "Pañolero", password: "123", active: true },
         { id: "operador1", name: "Juan Pérez (Pañolero)", role: "panolero", roleLabel: "Pañolero", password: "123", active: true },
         { id: "operador2", name: "Carlos Gómez (Checklist Flota)", role: "solo_checklist", roleLabel: "Operador Checklist Vehículos", password: "123", active: true }
@@ -149,14 +151,15 @@
         { id: "ITM-005", panol: "Pañol 5 - Hidráulica y Mangueras", panolIndex: 4, name: "Manguera Alta Presión 1/2'' R2", code: "MNG-R212", location: "Rack Mangueras 3", stock: 30, minStock: 10, unit: "mts", image: "", pdf: null }
       ],
       fleet: [
-        { id: "FLT-01", unit: "Toyota Hilux 2024 4x4", plate: "AG-101-LG", checklistType: "hilux2023", checklistData: null, hours: 34200, status: "Operativo", lastCheck: "2026-12-04", notes: "Niveles y neumáticos OK", photo: "", docs: [] },
-        { id: "FLT-02", unit: "Fiat Fiorino Furgón", plate: "AF-202-LG", checklistType: "fiorino", checklistData: null, hours: 51800, status: "Operativo", lastCheck: "2026-12-03", notes: "Engrase y revisión general OK", photo: "", docs: [] },
-        { id: "FLT-03", unit: "Grúa Tadano GT 600 EX", plate: "EQ-103", checklistType: "general", checklistData: null, hours: 4890, status: "En Mantenimiento", lastCheck: "2026-12-04", notes: "Revisión sistema hidráulico", photo: "", docs: [] }
+        { id: "FLT-01", unit: "Toyota Hilux 2024 4x4", plate: "AG-101-LG", vtvDue: "2027-06-15", insuranceDue: "2027-03-20", checklistType: "hilux2023", checklistData: null, hours: 34200, status: "Operativo", lastCheck: "2026-12-04", notes: "Niveles y neumáticos OK", photo: "", docs: [] },
+        { id: "FLT-02", unit: "Fiat Fiorino Furgón", plate: "AF-202-LG", vtvDue: "2027-04-10", insuranceDue: "2027-02-28", checklistType: "fiorino", checklistData: null, hours: 51800, status: "Operativo", lastCheck: "2026-12-03", notes: "Engrase y revisión general OK", photo: "", docs: [] },
+        { id: "FLT-03", unit: "Grúa Tadano GT 600 EX", plate: "EQ-103", vtvDue: "2027-08-01", insuranceDue: "2027-05-12", checklistType: "general", checklistData: null, hours: 4890, status: "En Mantenimiento", lastCheck: "2026-12-04", notes: "Revisión sistema hidráulico", photo: "", docs: [] }
       ],
       epp: [
         { id: "EPP-01", worker: "Juan Pérez", item: "Botines de Seguridad Punta Acero", qty: 1, date: "2026-12-01", deliveredBy: "Mauro Castillo LG (admin1)", doc: null },
         { id: "EPP-02", worker: "Carlos Gómez", item: "Guantes Anticorte + Protección Auditiva", qty: 2, date: "2026-12-02", deliveredBy: "Mauro Castillo LG (admin1)", doc: null }
       ],
+      spareRequests: [],
       logs: [
         { id: "LOG-1", ts: "04/12/2026 08:30", user: "Mauro Castillo LG (admin1)", module: "Sistema", detail: "Inicialización del sistema LG Servicios con sincronización Firebase" }
       ],
@@ -171,9 +174,10 @@
     let searchTerm = "";
     let cloudConnected = false;
     let isRemoteUpdate = false;
+    let loginAlertShownForSession = false;
 
     function normalizeRole(role) {
-      if (role === "admin" || role === "panolero" || role === "solo_checklist" || role === "operador") {
+      if (role === "admin" || role === "admin_coord" || role === "panolero" || role === "solo_checklist" || role === "operador") {
         return role;
       }
       return "operador";
@@ -192,16 +196,53 @@
 
     function getDefaultTabForUser(user) {
       if (!user) return "panoles";
-      return normalizeRole(user.role) === "solo_checklist" ? "flota" : "panoles";
+      const r = normalizeRole(user.role);
+      if (r === "solo_checklist") return "flota";
+      if (r === "admin_coord") return "admin_coord";
+      return "panoles";
     }
 
     function canAccessTab(user, tabName) {
       if (!user) return false;
       const r = normalizeRole(user.role);
       if (r === "admin") return true;
+      if (r === "admin_coord") {
+        return tabName === "admin_coord" || tabName === "panoles" || tabName === "flota" || tabName === "epp";
+      }
       if (r === "solo_checklist") return tabName === "flota";
-      if (r === "panolero") return tabName !== "usuarios";
-      return tabName !== "usuarios";
+      if (r === "panolero") return tabName !== "usuarios" && tabName !== "admin_coord";
+      return tabName !== "usuarios" && tabName !== "admin_coord";
+    }
+
+    function canEditFleetDates(user) {
+      if (!user) return false;
+      const r = normalizeRole(user.role);
+      return r === "admin" || r === "panolero" || r === "admin_coord";
+    }
+
+    function isPanolAlertReceiver(user) {
+      if (!user) return false;
+      const r = normalizeRole(user.role);
+      return r === "panolero" || r === "admin";
+    }
+
+    function getDateAlertStatus(dateStr) {
+      if (!dateStr) return { label: "Sin fecha", cls: "bg-slate-800 text-slate-400 border-slate-700" };
+      const clean = String(dateStr).slice(0, 10);
+      const parts = clean.split("-");
+      if (parts.length !== 3) return { label: escapeAttr(clean), cls: "bg-slate-800 text-slate-300 border-slate-700" };
+      const target = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      if (isNaN(target.getTime())) return { label: escapeAttr(clean), cls: "bg-slate-800 text-slate-300 border-slate-700" };
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+      if (diffDays < 0) {
+        return { label: clean + " (VENCIDO)", cls: "bg-rose-500/20 text-rose-300 border-rose-500/40 font-bold" };
+      }
+      if (diffDays <= 30) {
+        return { label: clean + " (Por vencer en " + diffDays + "d)", cls: "bg-amber-500/20 text-amber-300 border-amber-500/40 font-bold" };
+      }
+      return { label: clean, cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" };
     }
 
     function normalizePanolKey(str) {
@@ -252,6 +293,22 @@
     function isPdfFile(file) {
       if (!file) return false;
       return file.type === "application/pdf" || String(file.name || "").toLowerCase().endsWith(".pdf");
+    }
+
+    function isWordFile(file) {
+      if (!file) return false;
+      const n = String(file.name || "").toLowerCase();
+      return n.endsWith(".doc") || n.endsWith(".docx") || String(file.type || "").includes("wordprocessingml") || String(file.type || "").includes("msword");
+    }
+
+    function isExcelFile(file) {
+      if (!file) return false;
+      const n = String(file.name || "").toLowerCase();
+      return n.endsWith(".xlsx") || n.endsWith(".xls") || n.endsWith(".csv") || String(file.type || "").includes("spreadsheetml") || String(file.type || "").includes("excel") || String(file.type || "").includes("csv");
+    }
+
+    function isAllowedRequestFile(file) {
+      return isPdfFile(file) || isWordFile(file) || isExcelFile(file);
     }
 
     function isPanolDeliveryLog(logEntry) {
@@ -459,10 +516,18 @@
 
       const fleet = normalizeArray(base.fleet, DEFAULT_STATE.fleet, false).map(f => ({
         ...f,
+        vtvDue: typeof f.vtvDue === "string" ? f.vtvDue : "",
+        insuranceDue: typeof f.insuranceDue === "string" ? f.insuranceDue : "",
         checklistType: f.checklistType && CHECKLIST_TEMPLATES[f.checklistType] ? f.checklistType : detectChecklistTypeFromUnit(f.unit),
         checklistData: f.checklistData && typeof f.checklistData === "object" ? f.checklistData : null,
         photo: typeof f.photo === "string" ? f.photo : "",
         docs: Array.isArray(f.docs) ? f.docs : (f.docs && typeof f.docs === "object" ? Object.values(f.docs) : [])
+      }));
+
+      const spareRequests = normalizeArray(base.spareRequests, [], true).map(r => ({
+        ...r,
+        status: r.status === "Atendida" ? "Atendida" : "Pendiente",
+        attachment: r.attachment && typeof r.attachment === "object" ? r.attachment : null
       }));
 
       return {
@@ -474,6 +539,7 @@
         inventory,
         fleet,
         epp,
+        spareRequests,
         logs: normalizeArray(base.logs, DEFAULT_STATE.logs, false),
         bgImage: typeof base.bgImage === "string" ? base.bgImage : "",
         logoImage: typeof base.logoImage === "string" ? base.logoImage : ""
@@ -510,11 +576,12 @@
         const payload = {
           ...state,
           inventory: state.inventory.length > 0 ? state.inventory : [],
-          epp: state.epp.length > 0 ? state.epp : []
+          epp: state.epp.length > 0 ? state.epp : [],
+          spareRequests: state.spareRequests.length > 0 ? state.spareRequests : []
         };
         window._fbSet(window._fbRef, payload).catch(err => {
           console.error("Error guardando en Firebase:", err);
-          alert("Aviso: el archivo adjunto es muy pesado para la nube. Probá con una imagen más liviana o PDF menor a 2 MB.");
+          alert("Aviso: el archivo adjunto es muy pesado para la nube. Probá con un archivo más liviano (hasta 2-3 MB).");
         });
       }
     }
@@ -659,6 +726,52 @@
         item.name = newName;
         item.location = newLoc;
         addLog("Pañol", "Edición de item [" + item.code + "] en " + item.panol + (changes.length ? ": " + changes.join(", ") : ""));
+        saveState();
+        closeModal();
+        render();
+      };
+    }
+
+    function openEditFleetDatesModal(fleetId) {
+      if (!canEditFleetDates(currentUser)) {
+        alert("Solo Pañolero y Administración / Coordinación pueden editar VTV/RTO y Póliza de Seguro.");
+        return;
+      }
+      const eq = state.fleet.find(x => x.id === fleetId);
+      if (!eq) return;
+      const modalRoot = document.getElementById("modal-root");
+      if (!modalRoot) return;
+      modalRoot.innerHTML =
+        '<div class="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">' +
+          '<form id="form-edit-fleet-dates" class="glass rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">' +
+            '<div class="flex items-center justify-between border-b border-slate-800 pb-2">' +
+              '<h3 class="font-bold text-sm text-amber-400">Vencimientos - ' + escapeAttr(eq.unit) + ' (' + escapeAttr(eq.plate) + ')</h3>' +
+              '<button type="button" id="close-fleet-dates" class="text-slate-400 hover:text-white text-xs font-bold">X</button>' +
+            '</div>' +
+            '<div>' +
+              '<label class="block text-xs font-semibold text-slate-300 mb-1">Vencimiento VTV / RTO</label>' +
+              '<input id="edit-vtv-due" type="date" value="' + escapeAttr(eq.vtvDue || "") + '" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />' +
+            '</div>' +
+            '<div>' +
+              '<label class="block text-xs font-semibold text-slate-300 mb-1">Vencimiento Póliza de Seguro</label>' +
+              '<input id="edit-ins-due" type="date" value="' + escapeAttr(eq.insuranceDue || "") + '" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />' +
+            '</div>' +
+            '<div class="flex justify-end gap-2 pt-2">' +
+              '<button type="button" id="cancel-fleet-dates" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">Cancelar</button>' +
+              '<button type="submit" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Guardar Vencimientos</button>' +
+            '</div>' +
+          '</form>' +
+        '</div>';
+      const closeModal = () => { modalRoot.innerHTML = ""; };
+      document.getElementById("close-fleet-dates").onclick = closeModal;
+      document.getElementById("cancel-fleet-dates").onclick = closeModal;
+      document.getElementById("form-edit-fleet-dates").onsubmit = (e) => {
+        e.preventDefault();
+        const vtvVal = document.getElementById("edit-vtv-due").value.trim();
+        const insVal = document.getElementById("edit-ins-due").value.trim();
+        eq.vtvDue = vtvVal;
+        eq.insuranceDue = insVal;
+        addLog("Flota", "Actualización de vencimientos en " + eq.unit + " (" + eq.plate + ") -> VTV/RTO: " + (vtvVal || "Sin fecha") + " | Póliza Seguro: " + (insVal || "Sin fecha"));
         saveState();
         closeModal();
         render();
@@ -977,6 +1090,7 @@
             '<div>' +
               '<label class="block text-xs font-semibold text-slate-300 mb-1">Rol / Nivel de Acceso</label>' +
               '<select id="edit-u-role" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" ' + (u.id === "admin1" ? "disabled" : "") + '>' +
+                '<option value="admin_coord" ' + (curRole === "admin_coord" ? "selected" : "") + '>Administración / Coordinación (Solicita repuestos, Flota, EPP)</option>' +
                 '<option value="solo_checklist" ' + (curRole === "solo_checklist" ? "selected" : "") + '>Operador Checklist Vehículos (Solo Checklist)</option>' +
                 '<option value="panolero" ' + (curRole === "panolero" ? "selected" : "") + '>Pañolero (Todo excepto Config/Admin)</option>' +
                 '<option value="operador" ' + (curRole === "operador" ? "selected" : "") + '>Operador Pañol / Flota (Sin Config/Admin)</option>' +
@@ -1076,10 +1190,18 @@
       }
       currentUser = normalizeUsers([u])[0];
       activeTab = getDefaultTabForUser(currentUser);
+      loginAlertShownForSession = false;
       sessionStorage.setItem("lg_current_user", JSON.stringify(currentUser));
       addLog("Acceso", "Inicio de sesión de " + currentUser.name + " [" + currentUser.roleLabel + "]");
       saveState();
       render();
+      if (isPanolAlertReceiver(currentUser) && !loginAlertShownForSession) {
+        const pendingCount = state.spareRequests.filter(r => r.status !== "Atendida").length;
+        if (pendingCount > 0) {
+          loginAlertShownForSession = true;
+          alert("ALERTA DE PAÑOL: Tenés " + pendingCount + " solicitud(es) de repuestos pendiente(s) enviada(s) desde Administración / Coordinación.");
+        }
+      }
     }
 
     function logout() {
@@ -1088,6 +1210,7 @@
         saveState();
       }
       currentUser = null;
+      loginAlertShownForSession = false;
       sessionStorage.removeItem("lg_current_user");
       render();
     }
@@ -1311,7 +1434,11 @@
 
         const userRole = normalizeRole(currentUser.role);
         const isAdmin = userRole === "admin";
+        const isAdminCoord = userRole === "admin_coord";
         const isChecklistOnly = userRole === "solo_checklist";
+        const isReadOnlyPanol = isAdminCoord;
+        const pendingRequestsCount = state.spareRequests.filter(r => r.status !== "Atendida").length;
+
         if (!canAccessTab(currentUser, activeTab)) {
           activeTab = getDefaultTabForUser(currentUser);
         }
@@ -1323,6 +1450,20 @@
         const lowStockCount = scopedItems.filter(i => Number(i.stock) <= Number(i.minStock)).length;
         const opFleet = state.fleet.filter(f => f.status === "Operativo").length;
         const articlesLabel = selectedPanol === "TODOS" ? "Artículos (7 Pañoles)" : ("Artículos - " + selectedPanol);
+
+        const panolAlertBannerHtml = (isPanolAlertReceiver(currentUser) && pendingRequestsCount > 0)
+          ? (
+            '<div class="rounded-xl p-3.5 bg-amber-500/15 border border-amber-400/50 flex flex-wrap items-center justify-between gap-3">' +
+              '<div class="flex items-center gap-2.5">' +
+                '<span class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-black text-xs animate-pulse">ALERTA PAÑOL</span>' +
+                '<div class="text-xs text-amber-100">' +
+                  'Tenés <strong class="text-amber-300">' + pendingRequestsCount + '</strong> solicitud(es) de repuestos pendiente(s) desde Administración / Coordinación.' +
+                '</div>' +
+              '</div>' +
+              '<button id="btn-jump-requests" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Ver Solicitudes</button>' +
+            '</div>'
+          )
+          : "";
 
         const kpiCardsHtml = isChecklistOnly
           ? (
@@ -1352,8 +1493,8 @@
                 '<div class="text-2xl font-black text-amber-400 mt-1">' + opFleet + ' / ' + state.fleet.length + '</div>' +
               '</div>' +
               '<div class="glass rounded-xl p-3">' +
-                '<div class="text-[11px] text-slate-400 uppercase font-semibold">Entregas EPP</div>' +
-                '<div class="text-2xl font-black text-sky-400 mt-1">' + state.epp.length + '</div>' +
+                '<div class="text-[11px] text-slate-400 uppercase font-semibold">Solicitudes Pendientes</div>' +
+                '<div class="text-2xl font-black ' + (pendingRequestsCount > 0 ? "text-amber-400" : "text-sky-400") + ' mt-1">' + pendingRequestsCount + '</div>' +
               '</div>' +
             '</div>'
           );
@@ -1361,6 +1502,9 @@
         const tabsList = [];
         if (canAccessTab(currentUser, "panoles")) {
           tabsList.push('<button data-tab="panoles" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "panoles" ? "tab-active" : "glass text-slate-300") + '">Pañoles (7)</button>');
+        }
+        if (canAccessTab(currentUser, "admin_coord")) {
+          tabsList.push('<button data-tab="admin_coord" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "admin_coord" ? "tab-active" : "glass text-slate-300") + '">Administración / Coordinación' + (pendingRequestsCount > 0 ? ' (' + pendingRequestsCount + ')' : '') + '</button>');
         }
         if (canAccessTab(currentUser, "flota")) {
           tabsList.push('<button data-tab="flota" class="px-3.5 py-2 rounded-lg text-xs font-semibold ' + (activeTab === "flota" ? "tab-active" : "glass text-slate-300") + '">' + (isChecklistOnly ? "Checklist de Vehículos" : escapeAttr(state.fleetSectionTitle)) + '</button>');
@@ -1396,10 +1540,19 @@
             '</div>' +
           '</header>' +
           '<main class="max-w-6xl mx-auto p-4 space-y-4">' +
+            panolAlertBannerHtml +
             kpiCardsHtml +
             '<div class="flex flex-wrap gap-2">' + tabsList.join("") + '</div>' +
             '<div id="tab-content"></div>' +
           '</main>';
+
+        const jumpBtn = document.getElementById("btn-jump-requests");
+        if (jumpBtn) {
+          jumpBtn.onclick = () => {
+            activeTab = isAdmin ? "admin_coord" : "panoles";
+            render();
+          };
+        }
 
         document.getElementById("btn-own-password").onclick = openChangeOwnPasswordModal;
         document.getElementById("btn-logout").onclick = logout;
@@ -1414,12 +1567,192 @@
       }
     }
 
+    function renderSpareRequestsSection(mode) {
+      const isCoordRequester = mode === "requester";
+      const canMarkAttended = isPanolAlertReceiver(currentUser);
+      const pendingList = state.spareRequests.filter(r => r.status !== "Atendida");
+
+      const formHtml = isCoordRequester
+        ? (
+          '<form id="form-spare-request" class="glass rounded-xl p-4 space-y-3">' +
+            '<div class="flex items-center justify-between border-b border-slate-800 pb-2">' +
+              '<div>' +
+                '<h3 class="text-sm font-bold text-amber-400">Solicitar Repuestos a Pañol (Envía Alerta a Pañoleros)</h3>' +
+                '<p class="text-xs text-slate-400">Podés seleccionar un repuesto o detallarlo y adjuntar un archivo Excel (.xlsx/.csv), Word (.doc/.docx) o PDF (.pdf)</p>' +
+              '</div>' +
+              '<span class="px-2.5 py-1 rounded bg-indigo-500/20 text-indigo-300 text-[11px] font-bold">Solo Solicitud (Sin Modificar Stock)</span>' +
+            '</div>' +
+            '<div class="grid grid-cols-1 sm:grid-cols-4 gap-2">' +
+              '<select id="req-panol" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">' +
+                state.panoles.map(p => '<option value="' + escapeAttr(p) + '">' + escapeAttr(p) + '</option>').join("") +
+              '</select>' +
+              '<input id="req-part" type="text" placeholder="Repuesto / Insumo solicitado *" class="sm:col-span-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+              '<input id="req-qty" type="number" step="any" min="0.1" value="1" placeholder="Cantidad" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+            '</div>' +
+            '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">' +
+              '<select id="req-urgency" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">' +
+                '<option value="Normal">Urgencia: Normal</option>' +
+                '<option value="Urgente">Urgencia: Urgente</option>' +
+              '</select>' +
+              '<input id="req-notes" type="text" placeholder="Equipo / Interno / Motivo o referencia..." class="sm:col-span-2 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />' +
+            '</div>' +
+            '<div class="flex flex-wrap items-center justify-between gap-2 pt-1">' +
+              '<label class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-xs font-bold cursor-pointer">' +
+                'Adjuntar Excel / Word / PDF' +
+                '<input id="req-file-input" type="file" accept=".xlsx,.xls,.csv,.doc,.docx,.pdf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" />' +
+              '</label>' +
+              '<span id="req-file-name" class="text-xs text-slate-400">Ningún archivo adjunto</span>' +
+              '<button type="submit" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">Enviar Solicitud y Alertar a Pañol</button>' +
+            '</div>' +
+          '</form>'
+        )
+        : "";
+
+      const listHtml =
+        '<div class="glass rounded-xl p-4 space-y-3">' +
+          '<div class="flex flex-wrap items-center justify-between gap-2">' +
+            '<div class="flex items-center gap-2">' +
+              '<h3 class="text-sm font-bold text-amber-400">Solicitudes de Repuestos (Alertas a Pañol)</h3>' +
+              (pendingList.length > 0
+                ? '<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[11px] font-bold">' + pendingList.length + ' Pendiente(s)</span>'
+                : '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold">Sin pendientes</span>') +
+            '</div>' +
+          '</div>' +
+          (state.spareRequests.length > 0
+            ? '<div class="divide-y divide-slate-800 text-xs">' +
+                state.spareRequests.map(r => {
+                  const isPending = r.status !== "Atendida";
+                  const attBadge = r.attachment
+                    ? '<a href="' + r.attachment.dataUrl + '" download="' + escapeAttr(r.attachment.name || "adjunto") + '" class="px-2.5 py-1 rounded bg-sky-600/30 hover:bg-sky-600 text-sky-200 font-semibold">Descargar ' + escapeAttr(r.attachment.name || "Archivo") + '</a>'
+                    : '<span class="text-slate-500 text-[11px]">Sin archivo</span>';
+                  return (
+                    '<div class="py-3 flex flex-wrap items-center justify-between gap-3 ' + (isPending ? "bg-amber-500/5 px-2 rounded-lg" : "") + '">' +
+                      '<div class="space-y-1">' +
+                        '<div class="flex flex-wrap items-center gap-2">' +
+                          '<span class="px-2 py-0.5 rounded text-[10px] font-black ' + (isPending ? "bg-amber-500 text-slate-950" : "bg-emerald-500/20 text-emerald-300") + '">' +
+                            (isPending ? "ALERTA PENDIENTE" : "ATENDIDA") +
+                          '</span>' +
+                          '<span class="font-bold text-white">' + escapeAttr(r.part) + '</span>' +
+                          '<span class="text-amber-300 font-bold">(' + formatStockNumber(r.qty) + ')</span>' +
+                          '<span class="text-slate-400">- ' + escapeAttr(r.panol) + '</span>' +
+                          '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ' + (r.urgency === "Urgente" ? "bg-rose-500/20 text-rose-300" : "bg-slate-800 text-slate-300") + '">' + escapeAttr(r.urgency || "Normal") + '</span>' +
+                        '</div>' +
+                        '<div class="text-[11px] text-slate-400">' +
+                          'Solicitado por <strong class="text-slate-200">' + escapeAttr(r.requestedBy) + '</strong> el ' + escapeAttr(r.date) +
+                          (r.notes ? ' • Obs: ' + escapeAttr(r.notes) : '') +
+                        '</div>' +
+                      '</div>' +
+                      '<div class="flex items-center gap-2">' +
+                        attBadge +
+                        (canMarkAttended && isPending
+                          ? '<button data-attend-req="' + escapeAttr(r.id) + '" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Marcar Atendida</button>'
+                          : '') +
+                      '</div>' +
+                    '</div>'
+                  );
+                }).join("") +
+              '</div>'
+            : '<p class="text-xs text-slate-400">No hay solicitudes de repuestos registradas aún.</p>') +
+        '</div>';
+
+      return formHtml + listHtml;
+    }
+
+    function bindSpareRequestEvents() {
+      let pendingAttachment = null;
+      const fileInp = document.getElementById("req-file-input");
+      const fileLbl = document.getElementById("req-file-name");
+      if (fileInp) {
+        fileInp.onchange = async (e) => {
+          const f = e.target.files[0];
+          if (!f) {
+            pendingAttachment = null;
+            if (fileLbl) fileLbl.textContent = "Ningún archivo adjunto";
+            return;
+          }
+          if (!isAllowedRequestFile(f)) {
+            alert("Solo se permiten archivos Excel (.xlsx, .xls, .csv), Word (.doc, .docx) o PDF (.pdf).");
+            fileInp.value = "";
+            pendingAttachment = null;
+            if (fileLbl) fileLbl.textContent = "Ningún archivo adjunto";
+            return;
+          }
+          const dataUrl = await readFileAsDataURL(f);
+          pendingAttachment = { name: f.name, type: f.type || "application/octet-stream", dataUrl };
+          if (fileLbl) fileLbl.textContent = "Adjunto: " + f.name;
+        };
+      }
+
+      const formEl = document.getElementById("form-spare-request");
+      if (formEl) {
+        formEl.onsubmit = (e) => {
+          e.preventDefault();
+          const panol = document.getElementById("req-panol").value;
+          const part = document.getElementById("req-part").value.trim();
+          const qty = Number(String(document.getElementById("req-qty").value).replace(",", "."));
+          const urgency = document.getElementById("req-urgency").value;
+          const notes = document.getElementById("req-notes").value.trim();
+          if (!part || !qty || qty <= 0) return;
+
+          const now = new Date();
+          const dateStr = now.toLocaleDateString("es-AR") + " " + now.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+          const reqBy = currentUser.name + " (" + currentUser.id + ")";
+
+          state.spareRequests.unshift({
+            id: "REQ-" + Date.now(),
+            panol,
+            part,
+            qty,
+            urgency,
+            notes,
+            status: "Pendiente",
+            date: dateStr,
+            requestedBy: reqBy,
+            attachment: pendingAttachment
+          });
+
+          addLog(
+            "Solicitud Repuesto",
+            "Solicitud (" + urgency + ") de " + qty + "x " + part + " en " + panol +
+            (notes ? " - Ref: " + notes : "") +
+            (pendingAttachment ? " [Adjunto: " + pendingAttachment.name + "]" : "")
+          );
+          saveState();
+          render();
+          alert("Solicitud enviada y alerta generada para los pañoleros.");
+        };
+      }
+
+      document.querySelectorAll("[data-attend-req]").forEach(btn => {
+        btn.onclick = () => {
+          const req = state.spareRequests.find(x => x.id === btn.dataset.attendReq);
+          if (!req) return;
+          req.status = "Atendida";
+          addLog("Solicitud Repuesto", "Solicitud atendida: " + req.qty + "x " + req.part + " (" + req.panol + ")");
+          saveState();
+          render();
+        };
+      });
+    }
+
     function renderTabContent() {
       const container = document.getElementById("tab-content");
       if (!container) return;
       const userRole = normalizeRole(currentUser.role);
       const isAdmin = userRole === "admin";
+      const isAdminCoord = userRole === "admin_coord";
       const isChecklistOnly = userRole === "solo_checklist";
+      const isReadOnlyPanol = isAdminCoord;
+      const editFleetDatesAllowed = canEditFleetDates(currentUser);
+
+      if (activeTab === "admin_coord" && isAdminCoord) {
+        container.innerHTML =
+          '<div class="space-y-4">' +
+            renderSpareRequestsSection("requester") +
+          '</div>';
+        bindSpareRequestEvents();
+        return;
+      }
 
       if (activeTab === "panoles" && !isChecklistOnly) {
         const panolCounts = state.panoles.map(p => state.inventory.filter(it => itemBelongsToPanol(it, p, state.panoles)).length);
@@ -1433,9 +1766,21 @@
           return matchPanol && matchSearch;
         });
 
-        container.innerHTML =
-          '<div class="space-y-4">' +
-            '<div class="glass rounded-xl p-4 space-y-3">' +
+        const controlsHtml = isReadOnlyPanol
+          ? (
+            '<div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">' +
+              '<span class="text-xs font-bold text-indigo-300">Modo Administración / Coordinación: Consulta de stock habilitada (sin edición ni movimientos).</span>' +
+              '<div class="flex flex-wrap gap-2">' +
+                '<select id="filter-panol" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">' +
+                  '<option value="TODOS" ' + (selectedPanol === "TODOS" ? "selected" : "") + '>Todos los Pañoles (7) - ' + state.inventory.length + ' items</option>' +
+                  state.panoles.map((p, i) => '<option value="' + escapeAttr(p) + '" ' + (selectedPanol === p ? "selected" : "") + '>' + escapeAttr(p) + ' (' + panolCounts[i] + ' items)</option>').join("") +
+                '</select>' +
+                '<input id="search-inv" type="text" value="' + escapeAttr(searchTerm) + '" placeholder="Buscar artículo, código o ubicación..." class="min-w-[200px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" />' +
+              '</div>' +
+            '</div>'
+          )
+          : (
+            '<div class="space-y-3">' +
               '<div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">' +
                 '<div class="flex flex-wrap items-center gap-2">' +
                   '<span class="text-xs font-bold text-amber-400 uppercase">Importar Stock desde Excel / CSV:</span>' +
@@ -1469,7 +1814,13 @@
                 '<input id="new-item-stock" type="number" step="any" min="0" placeholder="Stock inicial" class="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
                 '<button type="submit" class="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">+ Agregar Item</button>' +
               '</form>' +
-            '</div>' +
+            '</div>'
+          );
+
+        container.innerHTML =
+          '<div class="space-y-4">' +
+            (isPanolAlertReceiver(currentUser) ? renderSpareRequestsSection("receiver") : '') +
+            '<div class="glass rounded-xl p-4">' + controlsHtml + '</div>' +
             '<div class="glass rounded-xl overflow-x-auto">' +
               '<table class="w-full text-left text-xs">' +
                 '<thead class="bg-slate-900/90 text-slate-400 uppercase border-b border-slate-800">' +
@@ -1481,7 +1832,7 @@
                     '<th class="p-3">UBICACIÓN</th>' +
                     '<th class="p-3">FICHA / PDF</th>' +
                     '<th class="p-3">STOCK</th>' +
-                    '<th class="p-3 text-right">MOVIMIENTOS</th>' +
+                    (!isReadOnlyPanol ? '<th class="p-3 text-right">MOVIMIENTOS</th>' : '') +
                   '</tr>' +
                 '</thead>' +
                 '<tbody class="divide-y divide-slate-800/70">' +
@@ -1492,9 +1843,9 @@
                           (item.image
                             ? '<img src="' + item.image + '" data-view-img="' + item.id + '" class="w-10 h-10 rounded object-cover border border-slate-700 cursor-pointer" title="Clic para ampliar" />'
                             : '<div class="w-10 h-10 rounded bg-slate-900 border border-slate-800 flex items-center justify-center text-[10px] text-slate-500">Sin foto</div>') +
-                          '<label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]" title="Subir imagen en cualquier formato">' +
-                            'Foto<input type="file" accept="image/*" data-upload-item-img="' + item.id + '" class="hidden" />' +
-                          '</label>' +
+                          (!isReadOnlyPanol
+                            ? '<label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]" title="Subir imagen en cualquier formato">Foto<input type="file" accept="image/*" data-upload-item-img="' + item.id + '" class="hidden" /></label>'
+                            : '') +
                         '</div>' +
                       '</td>' +
                       '<td class="p-3 text-slate-300">' + escapeAttr(item.panol) + '</td>' +
@@ -1503,7 +1854,9 @@
                       '<td class="p-3 text-slate-200">' +
                         '<div class="flex items-center gap-1.5">' +
                           '<span class="truncate max-w-[130px]" title="' + escapeAttr(item.location || "Sin ubicación") + '">' + escapeAttr(item.location || "Sin ubicación") + '</span>' +
-                          '<button data-edit-item="' + item.id + '" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-amber-500/20 text-amber-300 border border-slate-700 text-[10px] font-bold shrink-0" title="Editar código, artículo y ubicación">Editar</button>' +
+                          (!isReadOnlyPanol
+                            ? '<button data-edit-item="' + item.id + '" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-amber-500/20 text-amber-300 border border-slate-700 text-[10px] font-bold shrink-0" title="Editar código, artículo y ubicación">Editar</button>'
+                            : '') +
                         '</div>' +
                       '</td>' +
                       '<td class="p-3">' +
@@ -1511,9 +1864,9 @@
                           (item.pdf
                             ? '<button data-view-item-pdf="' + item.id + '" class="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 font-semibold text-[11px]">Ver PDF</button>'
                             : '<span class="text-slate-500 text-[11px]">Sin PDF</span>') +
-                          '<label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]" title="Adjuntar PDF">' +
-                            '+ PDF<input type="file" accept="application/pdf,.pdf" data-upload-item-pdf="' + item.id + '" class="hidden" />' +
-                          '</label>' +
+                          (!isReadOnlyPanol
+                            ? '<label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]" title="Adjuntar PDF">+ PDF<input type="file" accept="application/pdf,.pdf" data-upload-item-pdf="' + item.id + '" class="hidden" /></label>'
+                            : '') +
                         '</div>' +
                       '</td>' +
                       '<td class="p-3">' +
@@ -1521,133 +1874,31 @@
                           formatStockNumber(item.stock) + ' ' + escapeAttr(item.unit || "unid.") +
                         '</span>' +
                       '</td>' +
-                      '<td class="p-3 text-right space-x-1 whitespace-nowrap">' +
-                        '<button data-mov="in" data-id="' + item.id + '" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">+ Ingreso</button>' +
-                        '<button data-mov="out" data-id="' + item.id + '" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">- Egreso</button>' +
-                        (isAdmin ? '<button data-del-item="' + item.id + '" class="px-2 py-1 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200">X</button>' : '') +
-                      '</td>' +
+                      (!isReadOnlyPanol
+                        ? (
+                          '<td class="p-3 text-right space-x-1 whitespace-nowrap">' +
+                            '<button data-mov="in" data-id="' + item.id + '" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">+ Ingreso</button>' +
+                            '<button data-mov="out" data-id="' + item.id + '" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">- Egreso</button>' +
+                            (isAdmin ? '<button data-del-item="' + item.id + '" class="px-2 py-1 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200">X</button>' : '') +
+                          '</td>'
+                        )
+                        : '') +
                     '</tr>'
-                  ).join("") : '<tr><td colspan="8" class="p-6 text-center text-slate-400">No hay artículos cargados en este filtro/pañol. Usá el formulario superior o importá un archivo Excel/CSV.</td></tr>') +
+                  ).join("") : '<tr><td colspan="' + (isReadOnlyPanol ? "7" : "8") + '" class="p-6 text-center text-slate-400">No hay artículos cargados en este filtro/pañol.</td></tr>') +
                 '</tbody>' +
               '</table>' +
             '</div>' +
           '</div>';
 
-        document.getElementById("input-excel-panol").onchange = handleExcelImport;
-
-        document.getElementById("btn-rename-panol").onclick = () => {
-          const listText = state.panoles.map((p, i) => (i + 1) + ". " + p).join("\n");
-          const numStr = prompt("¿Qué número de Pañol (1 al 7) querés renombrar?\n\n" + listText, "1");
-          const idx = Number(numStr) - 1;
-          if (isNaN(idx) || idx < 0 || idx >= state.panoles.length) return;
-          const oldName = state.panoles[idx];
-          const newName = prompt('Nuevo nombre para "' + oldName + '":', oldName);
-          if (!newName || !newName.trim() || newName.trim() === oldName) return;
-          const cleanNew = newName.trim();
-          state.panoles[idx] = cleanNew;
-          state.inventory.forEach(it => {
-            if (it.panolIndex === idx || normalizePanolKey(it.panol) === normalizePanolKey(oldName)) {
-              it.panol = cleanNew;
-              it.panolIndex = idx;
-            }
-          });
-          if (normalizePanolKey(selectedPanol) === normalizePanolKey(oldName)) selectedPanol = cleanNew;
-          addLog("Pañol", 'Renombrado de "' + oldName + '" a "' + cleanNew + '"');
-          saveState();
-          render();
-        };
-
-        document.getElementById("btn-empty-panol").onclick = () => {
-          if (selectedPanol !== "TODOS") {
-            emptyPanolByName(selectedPanol);
-            return;
-          }
-          const listText = state.panoles.map((p, i) => (i + 1) + ". " + p).join("\n");
-          const choice = prompt(
-            'Tenés seleccionado "Todos los Pañoles (7)".\n\n' +
-            'Escribí "TODOS" para vaciar los 7 pañoles, o un número del 1 al 7 para vaciar uno solo:\n\n' +
-            listText,
-            "1"
-          );
-          if (choice === null) return;
-          const cleanChoice = choice.trim().toUpperCase();
-          if (cleanChoice === "TODOS" || cleanChoice === "ALL" || cleanChoice === "7 TODOS") {
-            emptyAllPanoles();
-            return;
-          }
-          const idx = Number(choice.trim()) - 1;
-          if (isNaN(idx) || idx < 0 || idx >= state.panoles.length) {
-            alert('Opción inválida. Ingresá "TODOS" o un número del 1 al 7.');
-            return;
-          }
-          emptyPanolByName(state.panoles[idx]);
-        };
+        if (isPanolAlertReceiver(currentUser)) bindSpareRequestEvents();
 
         document.getElementById("filter-panol").onchange = (e) => { selectedPanol = e.target.value; render(); };
         document.getElementById("search-inv").oninput = (e) => { searchTerm = e.target.value; renderTabContent(); };
-
-        document.querySelectorAll("[data-edit-item]").forEach(btn => {
-          btn.onclick = () => openEditItemModal(btn.dataset.editItem);
-        });
-
-        document.getElementById("form-add-item").onsubmit = (e) => {
-          e.preventDefault();
-          const panol = document.getElementById("new-item-panol").value;
-          const panolIndex = resolvePanolIndex(panol, state.panoles);
-          const code = document.getElementById("new-item-code").value.trim();
-          const name = document.getElementById("new-item-name").value.trim();
-          const location = document.getElementById("new-item-loc").value.trim();
-          const stock = Number(String(document.getElementById("new-item-stock").value).replace(",", "."));
-          state.inventory.unshift({
-            id: "ITM-" + Date.now(),
-            panol,
-            panolIndex: panolIndex >= 0 ? panolIndex : 0,
-            code,
-            name,
-            location,
-            stock: isNaN(stock) ? 0 : stock,
-            minStock: 2,
-            unit: "unid.",
-            image: "",
-            pdf: null
-          });
-          state.inventoryCleared = false;
-          addLog("Pañol", "Alta de item [" + code + "] " + name + (location ? " (Ub: " + location + ")" : "") + " (" + stock + " unid.) en " + panol);
-          saveState();
-          render();
-        };
-
-        document.querySelectorAll("[data-upload-item-img]").forEach(inp => {
-          inp.onchange = async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            const item = state.inventory.find(x => x.id === inp.dataset.uploadItemImg);
-            if (!item) return;
-            item.image = await compressImageFile(file);
-            addLog("Pañol", "Foto cargada en artículo [" + item.code + "] " + item.name);
-            saveState();
-            render();
-          };
-        });
 
         document.querySelectorAll("[data-view-img]").forEach(img => {
           img.onclick = () => {
             const item = state.inventory.find(x => x.id === img.dataset.viewImg);
             if (item && item.image) openPreviewModal(item.code + " - " + item.name, item.image, false, item.code + ".jpg");
-          };
-        });
-
-        document.querySelectorAll("[data-upload-item-pdf]").forEach(inp => {
-          inp.onchange = async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            const item = state.inventory.find(x => x.id === inp.dataset.uploadItemPdf);
-            if (!item) return;
-            const dataUrl = await readFileAsDataURL(file);
-            item.pdf = { name: file.name, dataUrl };
-            addLog("Pañol", 'PDF "' + file.name + '" adjuntado en [' + item.code + "] " + item.name);
-            saveState();
-            render();
           };
         });
 
@@ -1658,41 +1909,151 @@
           };
         });
 
-        document.querySelectorAll("[data-mov]").forEach(btn => {
-          btn.onclick = () => {
-            const item = state.inventory.find(x => x.id === btn.dataset.id);
-            if (!item) return;
-            const tipo = btn.dataset.mov === "in" ? "Ingreso" : "Egreso";
-            const qtyStr = prompt("Cantidad de " + tipo + ' para "' + item.name + '" (Stock actual: ' + item.stock + "):", "1");
-            const qty = Number(String(qtyStr || "").replace(",", "."));
-            if (!qty || qty <= 0) return;
-            const destino = prompt(btn.dataset.mov === "in" ? "Proveedor / Remito:" : "Equipo / Destino / Operario:", "Taller General") || "Sin especificar";
-            if (btn.dataset.mov === "in") {
-              item.stock = Number(item.stock) + qty;
-            } else {
-              if (Number(item.stock) < qty) { alert("Stock insuficiente."); return; }
-              item.stock = Number(item.stock) - qty;
-            }
-            const unitLabel = item.unit || "unid.";
-            addLog("Pañol", tipo + " de " + qty + " " + unitLabel + " de [" + item.code + "] " + item.name + " (" + item.panol + ") - Ref: " + destino);
+        if (!isReadOnlyPanol) {
+          document.getElementById("input-excel-panol").onchange = handleExcelImport;
+
+          document.getElementById("btn-rename-panol").onclick = () => {
+            const listText = state.panoles.map((p, i) => (i + 1) + ". " + p).join("\n");
+            const numStr = prompt("¿Qué número de Pañol (1 al 7) querés renombrar?\n\n" + listText, "1");
+            const idx = Number(numStr) - 1;
+            if (isNaN(idx) || idx < 0 || idx >= state.panoles.length) return;
+            const oldName = state.panoles[idx];
+            const newName = prompt('Nuevo nombre para "' + oldName + '":', oldName);
+            if (!newName || !newName.trim() || newName.trim() === oldName) return;
+            const cleanNew = newName.trim();
+            state.panoles[idx] = cleanNew;
+            state.inventory.forEach(it => {
+              if (it.panolIndex === idx || normalizePanolKey(it.panol) === normalizePanolKey(oldName)) {
+                it.panol = cleanNew;
+                it.panolIndex = idx;
+              }
+            });
+            if (normalizePanolKey(selectedPanol) === normalizePanolKey(oldName)) selectedPanol = cleanNew;
+            addLog("Pañol", 'Renombrado de "' + oldName + '" a "' + cleanNew + '"');
             saveState();
             render();
           };
-        });
 
-        document.querySelectorAll("[data-del-item]").forEach(btn => {
-          btn.onclick = () => {
-            if (!confirm("¿Eliminar este artículo del inventario?")) return;
-            const idx = state.inventory.findIndex(x => x.id === btn.dataset.delItem);
-            if (idx > -1) {
-              const removed = state.inventory.splice(idx, 1)[0];
-              if (state.inventory.length === 0) state.inventoryCleared = true;
-              addLog("Pañol", "Eliminación de item [" + removed.code + "] " + removed.name);
+          document.getElementById("btn-empty-panol").onclick = () => {
+            if (selectedPanol !== "TODOS") {
+              emptyPanolByName(selectedPanol);
+              return;
+            }
+            const listText = state.panoles.map((p, i) => (i + 1) + ". " + p).join("\n");
+            const choice = prompt(
+              'Tenés seleccionado "Todos los Pañoles (7)".\n\n' +
+              'Escribí "TODOS" para vaciar los 7 pañoles, o un número del 1 al 7 para vaciar uno solo:\n\n' +
+              listText,
+              "1"
+            );
+            if (choice === null) return;
+            const cleanChoice = choice.trim().toUpperCase();
+            if (cleanChoice === "TODOS" || cleanChoice === "ALL" || cleanChoice === "7 TODOS") {
+              emptyAllPanoles();
+              return;
+            }
+            const idx = Number(choice.trim()) - 1;
+            if (isNaN(idx) || idx < 0 || idx >= state.panoles.length) {
+              alert('Opción inválida. Ingresá "TODOS" o un número del 1 al 7.');
+              return;
+            }
+            emptyPanolByName(state.panoles[idx]);
+          };
+
+          document.querySelectorAll("[data-edit-item]").forEach(btn => {
+            btn.onclick = () => openEditItemModal(btn.dataset.editItem);
+          });
+
+          document.getElementById("form-add-item").onsubmit = (e) => {
+            e.preventDefault();
+            const panol = document.getElementById("new-item-panol").value;
+            const panolIndex = resolvePanolIndex(panol, state.panoles);
+            const code = document.getElementById("new-item-code").value.trim();
+            const name = document.getElementById("new-item-name").value.trim();
+            const location = document.getElementById("new-item-loc").value.trim();
+            const stock = Number(String(document.getElementById("new-item-stock").value).replace(",", "."));
+            state.inventory.unshift({
+              id: "ITM-" + Date.now(),
+              panol,
+              panolIndex: panolIndex >= 0 ? panolIndex : 0,
+              code,
+              name,
+              location,
+              stock: isNaN(stock) ? 0 : stock,
+              minStock: 2,
+              unit: "unid.",
+              image: "",
+              pdf: null
+            });
+            state.inventoryCleared = false;
+            addLog("Pañol", "Alta de item [" + code + "] " + name + (location ? " (Ub: " + location + ")" : "") + " (" + stock + " unid.) en " + panol);
+            saveState();
+            render();
+          };
+
+          document.querySelectorAll("[data-upload-item-img]").forEach(inp => {
+            inp.onchange = async (e) => {
+              const file = e.target.files[0];
+              if (!file) return;
+              const item = state.inventory.find(x => x.id === inp.dataset.uploadItemImg);
+              if (!item) return;
+              item.image = await compressImageFile(file);
+              addLog("Pañol", "Foto cargada en artículo [" + item.code + "] " + item.name);
               saveState();
               render();
-            }
-          };
-        });
+            };
+          });
+
+          document.querySelectorAll("[data-upload-item-pdf]").forEach(inp => {
+            inp.onchange = async (e) => {
+              const file = e.target.files[0];
+              if (!file) return;
+              const item = state.inventory.find(x => x.id === inp.dataset.uploadItemPdf);
+              if (!item) return;
+              const dataUrl = await readFileAsDataURL(file);
+              item.pdf = { name: file.name, dataUrl };
+              addLog("Pañol", 'PDF "' + file.name + '" adjuntado en [' + item.code + "] " + item.name);
+              saveState();
+              render();
+            };
+          });
+
+          document.querySelectorAll("[data-mov]").forEach(btn => {
+            btn.onclick = () => {
+              const item = state.inventory.find(x => x.id === btn.dataset.id);
+              if (!item) return;
+              const tipo = btn.dataset.mov === "in" ? "Ingreso" : "Egreso";
+              const qtyStr = prompt("Cantidad de " + tipo + ' para "' + item.name + '" (Stock actual: ' + item.stock + "):", "1");
+              const qty = Number(String(qtyStr || "").replace(",", "."));
+              if (!qty || qty <= 0) return;
+              const destino = prompt(btn.dataset.mov === "in" ? "Proveedor / Remito:" : "Equipo / Destino / Operario:", "Taller General") || "Sin especificar";
+              if (btn.dataset.mov === "in") {
+                item.stock = Number(item.stock) + qty;
+              } else {
+                if (Number(item.stock) < qty) { alert("Stock insuficiente."); return; }
+                item.stock = Number(item.stock) - qty;
+              }
+              const unitLabel = item.unit || "unid.";
+              addLog("Pañol", tipo + " de " + qty + " " + unitLabel + " de [" + item.code + "] " + item.name + " (" + item.panol + ") - Ref: " + destino);
+              saveState();
+              render();
+            };
+          });
+
+          document.querySelectorAll("[data-del-item]").forEach(btn => {
+            btn.onclick = () => {
+              if (!confirm("¿Eliminar este artículo del inventario?")) return;
+              const idx = state.inventory.findIndex(x => x.id === btn.dataset.delItem);
+              if (idx > -1) {
+                const removed = state.inventory.splice(idx, 1)[0];
+                if (state.inventory.length === 0) state.inventoryCleared = true;
+                addLog("Pañol", "Eliminación de item [" + removed.code + "] " + removed.name);
+                saveState();
+                render();
+              }
+            };
+          });
+        }
       }
 
       if (activeTab === "flota") {
@@ -1704,7 +2065,7 @@
                 '<p class="text-xs text-slate-400">' +
                   (isChecklistOnly
                     ? "Realizá el checklist diario de vehículos (Hilux, Fiorino y General) con carga de combustible"
-                    : "Gestión de unidades, checklists diferenciados (Hilux y Fiorino), carga de combustible, fotos y documentación") +
+                    : "Gestión de unidades, vencimientos de VTV/RTO y Póliza de Seguro, checklists y documentación") +
                 '</p>' +
               '</div>' +
               (!isChecklistOnly
@@ -1732,6 +2093,18 @@
                 const chkBadge = eq.checklistData
                   ? '<span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[10px] font-bold">' + escapeAttr(chkTpl.label) + ': ' + eq.checklistData.okCount + ' OK / ' + eq.checklistData.failCount + ' Fallas</span>'
                   : '<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px]">Planilla: ' + escapeAttr(chkTpl.label) + '</span>';
+
+                const vtvSt = getDateAlertStatus(eq.vtvDue);
+                const insSt = getDateAlertStatus(eq.insuranceDue);
+
+                const datesBoxHtml =
+                  '<div class="flex flex-wrap items-center gap-2 pt-1 text-[11px]">' +
+                    '<span class="px-2 py-0.5 rounded border ' + vtvSt.cls + '">VTV / RTO: ' + vtvSt.label + '</span>' +
+                    '<span class="px-2 py-0.5 rounded border ' + insSt.cls + '">Póliza Seguro: ' + insSt.label + '</span>' +
+                    (editFleetDatesAllowed
+                      ? '<button data-edit-fleet-dates="' + eq.id + '" class="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-[10px] font-bold">Editar VTV / Póliza</button>'
+                      : '') +
+                  '</div>';
 
                 const actionsHtml = isChecklistOnly
                   ? (
@@ -1798,7 +2171,8 @@
                         '</div>' +
                         '<div class="text-xs text-amber-400 font-mono">Interno: ' + escapeAttr(eq.plate) + ' - Horómetro/Km: ' + eq.hours + '</div>' +
                         '<div class="pt-0.5">' + chkBadge + '</div>' +
-                        '<p class="text-xs text-slate-300">Último control (' + eq.lastCheck + '): ' + escapeAttr(eq.notes) + '</p>' +
+                        datesBoxHtml +
+                        '<p class="text-xs text-slate-300 pt-0.5">Último control (' + eq.lastCheck + '): ' + escapeAttr(eq.notes) + '</p>' +
                       '</div>' +
                     '</div>' +
                     actionsHtml +
@@ -1810,6 +2184,10 @@
 
         document.querySelectorAll("[data-open-checklist]").forEach(btn => {
           btn.onclick = () => openVehicleChecklistModal(btn.dataset.openChecklist);
+        });
+
+        document.querySelectorAll("[data-edit-fleet-dates]").forEach(btn => {
+          btn.onclick = () => openEditFleetDatesModal(btn.dataset.editFleetDates);
         });
 
         document.querySelectorAll("[data-view-fleet-photo]").forEach(img => {
@@ -1845,6 +2223,8 @@
               id: "FLT-" + Date.now(),
               unit,
               plate,
+              vtvDue: "",
+              insuranceDue: "",
               checklistType,
               checklistData: null,
               hours,
@@ -2092,7 +2472,7 @@
         });
       }
 
-      if (activeTab === "trazabilidad" && !isChecklistOnly) {
+      if (activeTab === "trazabilidad" && !isChecklistOnly && !isAdminCoord) {
         const deliveryLogs = state.logs.filter(isPanolDeliveryLog);
         container.innerHTML =
           '<div class="space-y-4">' +
@@ -2142,11 +2522,12 @@
           '<div class="space-y-4">' +
             '<div class="glass rounded-xl p-4 space-y-3">' +
               '<h2 class="text-sm font-bold text-amber-400">Gestión de Usuarios y Roles (Mantiene trazabilidad histórica)</h2>' +
-              '<p class="text-xs text-slate-400">• <strong>Operador Checklist Vehículos:</strong> solo puede realizar checklists de vehículos. • <strong>Pañolero:</strong> acceso a Pañoles, Flota, EPP y Trazabilidad, sin entrar en Usuarios y Config.</p>' +
+              '<p class="text-xs text-slate-400">• <strong>Administración / Coordinación:</strong> solicita repuestos con Excel/Word/PDF (alerta a pañoleros), ve Flota y EPP y cambia su clave, sin modificar stock ni entrar en Usuarios. • <strong>Pañolero:</strong> acceso a todo excepto Usuarios y Config. • <strong>Operador Checklist Vehículos:</strong> solo checklist vehicular.</p>' +
               '<form id="form-add-user" class="grid grid-cols-1 sm:grid-cols-5 gap-2">' +
-                '<input id="u-id" type="text" placeholder="Usuario (ej: chofer1 / panol2)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
+                '<input id="u-id" type="text" placeholder="Usuario (ej: coord2 / chofer1)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
                 '<input id="u-name" type="text" placeholder="Nombre completo" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
                 '<select id="u-role" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">' +
+                  '<option value="admin_coord">Administración / Coordinación</option>' +
                   '<option value="solo_checklist">Operador Checklist Vehículos</option>' +
                   '<option value="panolero">Pañolero (Sin Config/Admin)</option>' +
                   '<option value="operador">Operador Pañol / Flota</option>' +
