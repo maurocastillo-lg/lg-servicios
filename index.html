@@ -200,6 +200,11 @@
       return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
 
+    function isPdfFile(file) {
+      if (!file) return false;
+      return file.type === "application/pdf" || String(file.name || "").toLowerCase().endsWith(".pdf");
+    }
+
     function isPanolDeliveryLog(logEntry) {
       if (!logEntry || typeof logEntry !== "object") return false;
       const mod = normalizePanolKey(logEntry.module);
@@ -280,6 +285,34 @@
       const fileName = "Trazabilidad_y_Entregas_Panol_LG_Servicios_" + new Date().toISOString().slice(0, 10) + ".xlsx";
       XLSX.writeFile(wb, fileName);
       addLog("Trazabilidad", "Exportación a Excel (" + fileName + ") con " + deliveryRows.length + " entregas de pañol");
+      saveState();
+      render();
+    }
+
+    function exportEppExcel() {
+      if (typeof XLSX === "undefined") {
+        alert("No se pudo cargar el generador de Excel. Verificá tu conexión a internet.");
+        return;
+      }
+      const wb = XLSX.utils.book_new();
+      const rows = state.epp.map(e => ({
+        "Fecha": e.date || "",
+        "Operario": e.worker || "",
+        "Elemento EPP": e.item || "",
+        "Cantidad": Number(e.qty || 0),
+        "Planilla / Constancia": e.doc ? (e.doc.name || (e.doc.isPdf ? "PDF adjunto" : "Imagen adjunta")) : "Sin adjunto",
+        "Entregado por": e.deliveredBy || ""
+      }));
+      const ws = XLSX.utils.json_to_sheet(
+        rows.length > 0
+          ? rows
+          : [{ "Fecha": "", "Operario": "Sin entregas EPP registradas", "Elemento EPP": "", "Cantidad": "", "Planilla / Constancia": "", "Entregado por": "" }]
+      );
+      ws["!cols"] = [{ wch: 14 }, { wch: 26 }, { wch: 38 }, { wch: 12 }, { wch: 28 }, { wch: 30 }];
+      XLSX.utils.book_append_sheet(wb, ws, "Entregas_EPP");
+      const fileName = "Registro_EPP_LG_Servicios_" + new Date().toISOString().slice(0, 10) + ".xlsx";
+      XLSX.writeFile(wb, fileName);
+      addLog("EPP", "Exportación a Excel (" + fileName + ") con " + rows.length + " registros EPP");
       saveState();
       render();
     }
@@ -810,6 +843,10 @@
     function login(username, password) {
       const cleanUser = String(username || "").trim().toLowerCase();
       const cleanPass = String(password || "");
+      if (!cleanPass) {
+        alert("Debés ingresar tu contraseña.");
+        return;
+      }
       const u = state.users.find(x => x && x.id && String(x.id).trim().toLowerCase() === cleanUser && String(x.password) === cleanPass && x.active !== false);
       if (!u) {
         alert("Usuario o contraseña incorrectos (o usuario deshabilitado).");
@@ -1013,21 +1050,21 @@
                 '<form id="login-form" class="space-y-3">' +
                   '<div>' +
                     '<label class="block text-xs font-semibold text-slate-300 mb-1">Nombre de Usuario</label>' +
-                    '<input id="login-user" type="text" placeholder="Ej: admin1, admin2 o operador1" class="w-full px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-amber-400" required />' +
+                    '<input id="login-user" type="text" placeholder="Ingresá tu usuario" class="w-full px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-amber-400" required />' +
                   '</div>' +
                   '<div>' +
                     '<label class="block text-xs font-semibold text-slate-300 mb-1">Contraseña</label>' +
-                    '<input id="login-pass" type="password" placeholder="Ingresá tu contraseña (por defecto: 123)" class="w-full px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-amber-400" required />' +
+                    '<input id="login-pass" type="password" value="" autocomplete="current-password" placeholder="Ingresá tu contraseña" class="w-full px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-amber-400" required />' +
                   '</div>' +
                   '<button type="submit" class="w-full py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition">Ingresar al Sistema</button>' +
                 '</form>' +
                 '<div class="border-t border-slate-800 pt-3">' +
-                  '<p class="text-[11px] font-bold text-amber-400 uppercase mb-2">Acceso Rápido (Clic para completar)</p>' +
+                  '<p class="text-[11px] font-bold text-amber-400 uppercase mb-2">Seleccionar Usuario (Debe ingresar su clave)</p>' +
                   '<div class="space-y-1.5">' +
                     activeUsers.map(u =>
-                      '<button type="button" data-fill-user="' + u.id + '" data-fill-pass="' + (u.password || "123") + '" class="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-left text-xs">' +
-                        '<span class="font-medium text-slate-200">' + u.name + ' (' + u.id + ')</span>' +
-                        '<span class="px-2 py-0.5 rounded text-[10px] font-bold ' + (u.role === "admin" ? "bg-amber-500/20 text-amber-300" : "bg-sky-500/20 text-sky-300") + '">' + u.roleLabel + '</span>' +
+                      '<button type="button" data-fill-user="' + escapeAttr(u.id) + '" class="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-left text-xs">' +
+                        '<span class="font-medium text-slate-200">' + escapeAttr(u.name) + ' (' + escapeAttr(u.id) + ')</span>' +
+                        '<span class="px-2 py-0.5 rounded text-[10px] font-bold ' + (u.role === "admin" ? "bg-amber-500/20 text-amber-300" : "bg-sky-500/20 text-sky-300") + '">' + escapeAttr(u.roleLabel) + '</span>' +
                       '</button>'
                     ).join("") +
                   '</div>' +
@@ -1041,7 +1078,9 @@
           document.querySelectorAll("[data-fill-user]").forEach(btn => {
             btn.onclick = () => {
               document.getElementById("login-user").value = btn.dataset.fillUser;
-              document.getElementById("login-pass").value = btn.dataset.fillPass || "123";
+              const passInp = document.getElementById("login-pass");
+              passInp.value = "";
+              passInp.focus();
             };
           });
           return;
@@ -1547,10 +1586,10 @@
             const eq = state.fleet.find(x => x.id === inp.dataset.uploadFleetDoc);
             if (!eq) return;
             const label = prompt("Nombre del documento (ej: Seguro, Cédula, VTV, Certificación):", file.name) || file.name;
-            const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-            const dataUrl = isPdf ? await readFileAsDataURL(file) : await compressImageFile(file, 1200, 0.78);
+            const pdfFlag = isPdfFile(file);
+            const dataUrl = pdfFlag ? await readFileAsDataURL(file) : await compressImageFile(file, 1200, 0.78);
             if (!Array.isArray(eq.docs)) eq.docs = [];
-            eq.docs.push({ name: label.trim(), isPdf, dataUrl });
+            eq.docs.push({ name: label.trim(), isPdf: pdfFlag, dataUrl });
             addLog("Flota", 'Documento "' + label.trim() + '" cargado en ' + eq.unit + " (" + eq.plate + ")");
             saveState();
             render();
@@ -1636,6 +1675,13 @@
       if (activeTab === "epp") {
         container.innerHTML =
           '<div class="space-y-4">' +
+            '<div class="glass rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">' +
+              '<div>' +
+                '<h2 class="text-sm font-bold text-amber-400">Control y Registro de Seguridad / EPP</h2>' +
+                '<p class="text-xs text-slate-400">Adjuntá imágenes en cualquier formato o PDF y exportá el registro completo a Excel (.xlsx)</p>' +
+              '</div>' +
+              '<button id="btn-export-epp-excel" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Exportar EPP a Excel (.xlsx)</button>' +
+            '</div>' +
             '<form id="form-add-epp" class="glass rounded-xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-2">' +
               '<input id="epp-worker" type="text" placeholder="Nombre del operario receptor" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
               '<input id="epp-item" type="text" placeholder="Elemento EPP entregado (Casco, Botines, Guantes...)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
@@ -1650,7 +1696,7 @@
                     '<th class="p-3">Operario</th>' +
                     '<th class="p-3">Elemento EPP</th>' +
                     '<th class="p-3">Cant.</th>' +
-                    '<th class="p-3">Planilla Firmada</th>' +
+                    '<th class="p-3">Planilla / Constancia (Img / PDF)</th>' +
                     '<th class="p-3">Entregado por</th>' +
                     '<th class="p-3 text-right">Acciones</th>' +
                   '</tr>' +
@@ -1663,12 +1709,14 @@
                       '<td class="p-3 text-slate-200">' + escapeAttr(e.item) + '</td>' +
                       '<td class="p-3 text-amber-400 font-bold">' + e.qty + '</td>' +
                       '<td class="p-3">' +
-                        '<div class="flex items-center gap-1.5">' +
+                        '<div class="flex items-center gap-1.5 flex-wrap">' +
                           (e.doc
-                            ? '<button data-view-epp-doc="' + e.id + '" class="px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 text-[11px] font-semibold">Ver Constancia</button>'
+                            ? '<button data-view-epp-doc="' + e.id + '" class="px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 text-[11px] font-semibold">' +
+                                (e.doc.isPdf ? "[PDF] " : "[IMG] ") + 'Ver Constancia' +
+                              '</button>'
                             : '<span class="text-slate-500 text-[11px]">Sin adjunto</span>') +
-                          '<label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]">' +
-                            '+ Subir<input type="file" accept="image/*,application/pdf,.pdf" data-upload-epp-doc="' + e.id + '" class="hidden" />' +
+                          '<label class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer text-[11px]" title="Subir imagen en cualquier formato o PDF">' +
+                            '+ Subir Img/PDF<input type="file" accept="image/*,application/pdf,.pdf" data-upload-epp-doc="' + e.id + '" class="hidden" />' +
                           '</label>' +
                         '</div>' +
                       '</td>' +
@@ -1682,6 +1730,8 @@
               '</table>' +
             '</div>' +
           '</div>';
+
+        document.getElementById("btn-export-epp-excel").onclick = exportEppExcel;
 
         document.getElementById("form-add-epp").onsubmit = (e) => {
           e.preventDefault();
@@ -1703,10 +1753,10 @@
             if (!file) return;
             const rec = state.epp.find(x => x.id === inp.dataset.uploadEppDoc);
             if (!rec) return;
-            const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-            const dataUrl = isPdf ? await readFileAsDataURL(file) : await compressImageFile(file, 1200, 0.78);
-            rec.doc = { name: file.name, isPdf, dataUrl };
-            addLog("EPP", 'Constancia "' + file.name + '" adjuntada en entrega EPP de ' + rec.worker);
+            const pdfFlag = isPdfFile(file);
+            const dataUrl = pdfFlag ? await readFileAsDataURL(file) : await compressImageFile(file, 1200, 0.78);
+            rec.doc = { name: file.name, isPdf: pdfFlag, dataUrl };
+            addLog("EPP", 'Constancia (' + (pdfFlag ? "PDF" : "Imagen") + ') "' + file.name + '" adjuntada en entrega EPP de ' + rec.worker);
             saveState();
             render();
           };
@@ -1795,18 +1845,22 @@
                 '<button type="submit" class="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">+ Crear Usuario</button>' +
               '</form>' +
               '<div class="divide-y divide-slate-800">' +
-                state.users.map(u =>
-                  '<div class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">' +
-                    '<div>' +
-                      '<span class="font-bold text-white">' + escapeAttr(u.name) + '</span> <span class="text-slate-400">(@' + escapeAttr(u.id) + ' - ' + escapeAttr(u.roleLabel) + ')</span>' +
-                      (u.active === false ? '<span class="ml-2 px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px]">Deshabilitado</span>' : '') +
-                    '</div>' +
-                    '<div class="flex items-center gap-1.5">' +
-                      '<button data-edit-user="' + u.id + '" class="px-2.5 py-1 rounded bg-sky-600/30 hover:bg-sky-600 text-sky-200 font-semibold">Editar</button>' +
-                      (u.id !== "admin1" ? '<button data-toggle-user="' + u.id + '" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">' + (u.active === false ? "Reactivar" : "Dar de baja") + '</button>' : '') +
-                    '</div>' +
-                  '</div>'
-                ).join("") +
+                state.users.map(u => {
+                  const isProtected = u.id === "admin1" || u.id === currentUser.id;
+                  return (
+                    '<div class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">' +
+                      '<div>' +
+                        '<span class="font-bold text-white">' + escapeAttr(u.name) + '</span> <span class="text-slate-400">(@' + escapeAttr(u.id) + ' - ' + escapeAttr(u.roleLabel) + ')</span>' +
+                        (u.active === false ? '<span class="ml-2 px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px]">Deshabilitado</span>' : '') +
+                      '</div>' +
+                      '<div class="flex items-center gap-1.5">' +
+                        '<button data-edit-user="' + escapeAttr(u.id) + '" class="px-2.5 py-1 rounded bg-sky-600/30 hover:bg-sky-600 text-sky-200 font-semibold">Editar</button>' +
+                        (u.id !== "admin1" ? '<button data-toggle-user="' + escapeAttr(u.id) + '" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">' + (u.active === false ? "Reactivar" : "Dar de baja") + '</button>' : '') +
+                        (!isProtected ? '<button data-del-user="' + escapeAttr(u.id) + '" class="px-2.5 py-1 rounded bg-rose-600/30 hover:bg-rose-600 text-rose-200 font-semibold">Eliminar</button>' : '') +
+                      '</div>' +
+                    '</div>'
+                  );
+                }).join("") +
               '</div>' +
             '</div>' +
             '<div class="glass rounded-xl p-4 space-y-3">' +
@@ -1850,6 +1904,21 @@
             if (!u) return;
             u.active = u.active === false ? true : false;
             addLog("Usuarios", (u.active ? "Reactivación" : "Baja") + " de usuario " + u.name + " (@" + u.id + ")");
+            saveState();
+            render();
+          };
+        });
+
+        document.querySelectorAll("[data-del-user]").forEach(btn => {
+          btn.onclick = () => {
+            const targetId = btn.dataset.delUser;
+            if (!targetId || targetId === "admin1" || (currentUser && targetId === currentUser.id)) return;
+            const idx = state.users.findIndex(x => x.id === targetId);
+            if (idx === -1) return;
+            const removed = state.users[idx];
+            if (!confirm('¿Eliminar definitivamente al usuario "' + removed.name + '" (@' + removed.id + ')?\n\nSe conservará el historial de trazabilidad previo.')) return;
+            state.users.splice(idx, 1);
+            addLog("Usuarios", "Eliminación definitiva de usuario " + removed.name + " (@" + removed.id + ")");
             saveState();
             render();
           };
