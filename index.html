@@ -220,6 +220,12 @@
       return r === "admin" || r === "panolero" || r === "admin_coord";
     }
 
+    function canCreateSpareRequests(user) {
+      if (!user) return false;
+      const r = normalizeRole(user.role);
+      return r === "admin" || r === "admin_coord";
+    }
+
     function isPanolAlertReceiver(user) {
       if (!user) return false;
       const r = normalizeRole(user.role);
@@ -307,8 +313,14 @@
       return n.endsWith(".xlsx") || n.endsWith(".xls") || n.endsWith(".csv") || String(file.type || "").includes("spreadsheetml") || String(file.type || "").includes("excel") || String(file.type || "").includes("csv");
     }
 
+    function isImageFile(file) {
+      if (!file) return false;
+      if (String(file.type || "").toLowerCase().startsWith("image/")) return true;
+      return /\.(jpe?g|png|gif|webp|bmp|svg|heic|heif|tif?f|avif)$/i.test(String(file.name || ""));
+    }
+
     function isAllowedRequestFile(file) {
-      return isPdfFile(file) || isWordFile(file) || isExcelFile(file);
+      return isPdfFile(file) || isWordFile(file) || isExcelFile(file) || isImageFile(file);
     }
 
     function isPanolDeliveryLog(logEntry) {
@@ -1199,7 +1211,7 @@
         const pendingCount = state.spareRequests.filter(r => r.status !== "Atendida").length;
         if (pendingCount > 0) {
           loginAlertShownForSession = true;
-          alert("ALERTA DE PAÑOL: Tenés " + pendingCount + " solicitud(es) de repuestos pendiente(s) enviada(s) desde Administración / Coordinación.");
+          alert("ALERTA DE PAÑOL: Tenés " + pendingCount + " solicitud(es) de repuestos pendiente(s).");
         }
       }
     }
@@ -1457,7 +1469,7 @@
               '<div class="flex items-center gap-2.5">' +
                 '<span class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-black text-xs animate-pulse">ALERTA PAÑOL</span>' +
                 '<div class="text-xs text-amber-100">' +
-                  'Tenés <strong class="text-amber-300">' + pendingRequestsCount + '</strong> solicitud(es) de repuestos pendiente(s) desde Administración / Coordinación.' +
+                  'Tenés <strong class="text-amber-300">' + pendingRequestsCount + '</strong> solicitud(es) de repuestos pendiente(s).' +
                 '</div>' +
               '</div>' +
               '<button id="btn-jump-requests" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">Ver Solicitudes</button>' +
@@ -1567,20 +1579,22 @@
       }
     }
 
-    function renderSpareRequestsSection(mode) {
-      const isCoordRequester = mode === "requester";
+    function renderSpareRequestsSection(options) {
+      const opts = options || {};
+      const showForm = Boolean(opts.showForm && canCreateSpareRequests(currentUser));
+      const showList = opts.showList !== false;
       const canMarkAttended = isPanolAlertReceiver(currentUser);
       const pendingList = state.spareRequests.filter(r => r.status !== "Atendida");
 
-      const formHtml = isCoordRequester
+      const formHtml = showForm
         ? (
           '<form id="form-spare-request" class="glass rounded-xl p-4 space-y-3">' +
-            '<div class="flex items-center justify-between border-b border-slate-800 pb-2">' +
+            '<div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">' +
               '<div>' +
                 '<h3 class="text-sm font-bold text-amber-400">Solicitar Repuestos a Pañol (Envía Alerta a Pañoleros)</h3>' +
-                '<p class="text-xs text-slate-400">Podés seleccionar un repuesto o detallarlo y adjuntar un archivo Excel (.xlsx/.csv), Word (.doc/.docx) o PDF (.pdf)</p>' +
+                '<p class="text-xs text-slate-400">Adjuntá Word (.doc/.docx), Excel (.xlsx/.xls/.csv), PDF (.pdf) o imágenes en cualquier formato</p>' +
               '</div>' +
-              '<span class="px-2.5 py-1 rounded bg-indigo-500/20 text-indigo-300 text-[11px] font-bold">Solo Solicitud (Sin Modificar Stock)</span>' +
+              '<span class="px-2.5 py-1 rounded bg-indigo-500/20 text-indigo-300 text-[11px] font-bold">Solicitud de Repuestos</span>' +
             '</div>' +
             '<div class="grid grid-cols-1 sm:grid-cols-4 gap-2">' +
               '<select id="req-panol" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">' +
@@ -1598,8 +1612,8 @@
             '</div>' +
             '<div class="flex flex-wrap items-center justify-between gap-2 pt-1">' +
               '<label class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-xs font-bold cursor-pointer">' +
-                'Adjuntar Excel / Word / PDF' +
-                '<input id="req-file-input" type="file" accept=".xlsx,.xls,.csv,.doc,.docx,.pdf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" />' +
+                'Adjuntar Word / Excel / PDF / Imagen' +
+                '<input id="req-file-input" type="file" accept=".xlsx,.xls,.csv,.doc,.docx,.pdf,image/*,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" />' +
               '</label>' +
               '<span id="req-file-name" class="text-xs text-slate-400">Ningún archivo adjunto</span>' +
               '<button type="submit" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">Enviar Solicitud y Alertar a Pañol</button>' +
@@ -1608,52 +1622,64 @@
         )
         : "";
 
-      const listHtml =
-        '<div class="glass rounded-xl p-4 space-y-3">' +
-          '<div class="flex flex-wrap items-center justify-between gap-2">' +
-            '<div class="flex items-center gap-2">' +
-              '<h3 class="text-sm font-bold text-amber-400">Solicitudes de Repuestos (Alertas a Pañol)</h3>' +
-              (pendingList.length > 0
-                ? '<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[11px] font-bold">' + pendingList.length + ' Pendiente(s)</span>'
-                : '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold">Sin pendientes</span>') +
+      const listHtml = showList
+        ? (
+          '<div class="glass rounded-xl p-4 space-y-3">' +
+            '<div class="flex flex-wrap items-center justify-between gap-2">' +
+              '<div class="flex items-center gap-2">' +
+                '<h3 class="text-sm font-bold text-amber-400">Solicitudes de Repuestos (Alertas a Pañol)</h3>' +
+                (pendingList.length > 0
+                  ? '<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[11px] font-bold">' + pendingList.length + ' Pendiente(s)</span>'
+                  : '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold">Sin pendientes</span>') +
+              '</div>' +
             '</div>' +
-          '</div>' +
-          (state.spareRequests.length > 0
-            ? '<div class="divide-y divide-slate-800 text-xs">' +
-                state.spareRequests.map(r => {
-                  const isPending = r.status !== "Atendida";
-                  const attBadge = r.attachment
-                    ? '<a href="' + r.attachment.dataUrl + '" download="' + escapeAttr(r.attachment.name || "adjunto") + '" class="px-2.5 py-1 rounded bg-sky-600/30 hover:bg-sky-600 text-sky-200 font-semibold">Descargar ' + escapeAttr(r.attachment.name || "Archivo") + '</a>'
-                    : '<span class="text-slate-500 text-[11px]">Sin archivo</span>';
-                  return (
-                    '<div class="py-3 flex flex-wrap items-center justify-between gap-3 ' + (isPending ? "bg-amber-500/5 px-2 rounded-lg" : "") + '">' +
-                      '<div class="space-y-1">' +
-                        '<div class="flex flex-wrap items-center gap-2">' +
-                          '<span class="px-2 py-0.5 rounded text-[10px] font-black ' + (isPending ? "bg-amber-500 text-slate-950" : "bg-emerald-500/20 text-emerald-300") + '">' +
-                            (isPending ? "ALERTA PENDIENTE" : "ATENDIDA") +
-                          '</span>' +
-                          '<span class="font-bold text-white">' + escapeAttr(r.part) + '</span>' +
-                          '<span class="text-amber-300 font-bold">(' + formatStockNumber(r.qty) + ')</span>' +
-                          '<span class="text-slate-400">- ' + escapeAttr(r.panol) + '</span>' +
-                          '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ' + (r.urgency === "Urgente" ? "bg-rose-500/20 text-rose-300" : "bg-slate-800 text-slate-300") + '">' + escapeAttr(r.urgency || "Normal") + '</span>' +
+            (state.spareRequests.length > 0
+              ? '<div class="divide-y divide-slate-800 text-xs">' +
+                  state.spareRequests.map((r, rIdx) => {
+                    const isPending = r.status !== "Atendida";
+                    const att = r.attachment;
+                    let attHtml = '<span class="text-slate-500 text-[11px]">Sin archivo</span>';
+                    if (att && att.dataUrl) {
+                      const canPreview = Boolean(att.isPdf || att.isImage);
+                      attHtml =
+                        '<div class="flex items-center gap-1.5 flex-wrap">' +
+                          (canPreview
+                            ? '<button type="button" data-preview-req="' + rIdx + '" class="px-2.5 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 text-[11px] font-semibold">Ver ' + escapeAttr(att.name || "Adjunto") + '</button>'
+                            : '') +
+                          '<a href="' + att.dataUrl + '" download="' + escapeAttr(att.name || "adjunto") + '" class="px-2.5 py-1 rounded bg-sky-600/30 hover:bg-sky-600 text-sky-200 text-[11px] font-semibold">Descargar ' + escapeAttr(att.name || "Archivo") + '</a>' +
+                        '</div>';
+                    }
+                    return (
+                      '<div class="py-3 flex flex-wrap items-center justify-between gap-3 ' + (isPending ? "bg-amber-500/5 px-2 rounded-lg" : "") + '">' +
+                        '<div class="space-y-1">' +
+                          '<div class="flex flex-wrap items-center gap-2">' +
+                            '<span class="px-2 py-0.5 rounded text-[10px] font-black ' + (isPending ? "bg-amber-500 text-slate-950" : "bg-emerald-500/20 text-emerald-300") + '">' +
+                              (isPending ? "ALERTA PENDIENTE" : "ATENDIDA") +
+                            '</span>' +
+                            '<span class="font-bold text-white">' + escapeAttr(r.part) + '</span>' +
+                            '<span class="text-amber-300 font-bold">(' + formatStockNumber(r.qty) + ')</span>' +
+                            '<span class="text-slate-400">- ' + escapeAttr(r.panol) + '</span>' +
+                            '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ' + (r.urgency === "Urgente" ? "bg-rose-500/20 text-rose-300" : "bg-slate-800 text-slate-300") + '">' + escapeAttr(r.urgency || "Normal") + '</span>' +
+                          '</div>' +
+                          '<div class="text-[11px] text-slate-400">' +
+                            'Solicitado por <strong class="text-slate-200">' + escapeAttr(r.requestedBy) + '</strong> el ' + escapeAttr(r.date) +
+                            (r.notes ? ' • Obs: ' + escapeAttr(r.notes) : '') +
+                          '</div>' +
                         '</div>' +
-                        '<div class="text-[11px] text-slate-400">' +
-                          'Solicitado por <strong class="text-slate-200">' + escapeAttr(r.requestedBy) + '</strong> el ' + escapeAttr(r.date) +
-                          (r.notes ? ' • Obs: ' + escapeAttr(r.notes) : '') +
+                        '<div class="flex items-center gap-2">' +
+                          attHtml +
+                          (canMarkAttended && isPending
+                            ? '<button type="button" data-attend-req="' + escapeAttr(r.id) + '" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Marcar Atendida</button>'
+                            : '') +
                         '</div>' +
-                      '</div>' +
-                      '<div class="flex items-center gap-2">' +
-                        attBadge +
-                        (canMarkAttended && isPending
-                          ? '<button data-attend-req="' + escapeAttr(r.id) + '" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Marcar Atendida</button>'
-                          : '') +
-                      '</div>' +
-                    '</div>'
-                  );
-                }).join("") +
-              '</div>'
-            : '<p class="text-xs text-slate-400">No hay solicitudes de repuestos registradas aún.</p>') +
-        '</div>';
+                      '</div>'
+                    );
+                  }).join("") +
+                '</div>'
+              : '<p class="text-xs text-slate-400">No hay solicitudes de repuestos registradas aún.</p>') +
+          '</div>'
+        )
+        : "";
 
       return formHtml + listHtml;
     }
@@ -1671,14 +1697,22 @@
             return;
           }
           if (!isAllowedRequestFile(f)) {
-            alert("Solo se permiten archivos Excel (.xlsx, .xls, .csv), Word (.doc, .docx) o PDF (.pdf).");
+            alert("Solo se permiten archivos Word (.doc, .docx), Excel (.xlsx, .xls, .csv), PDF (.pdf) o imágenes en cualquier formato.");
             fileInp.value = "";
             pendingAttachment = null;
             if (fileLbl) fileLbl.textContent = "Ningún archivo adjunto";
             return;
           }
-          const dataUrl = await readFileAsDataURL(f);
-          pendingAttachment = { name: f.name, type: f.type || "application/octet-stream", dataUrl };
+          const imgFlag = isImageFile(f);
+          const pdfFlag = isPdfFile(f);
+          const dataUrl = imgFlag ? await compressImageFile(f, 1100, 0.78) : await readFileAsDataURL(f);
+          pendingAttachment = {
+            name: f.name,
+            type: f.type || "application/octet-stream",
+            isImage: imgFlag,
+            isPdf: pdfFlag,
+            dataUrl
+          };
           if (fileLbl) fileLbl.textContent = "Adjunto: " + f.name;
         };
       }
@@ -1723,6 +1757,20 @@
         };
       }
 
+      document.querySelectorAll("[data-preview-req]").forEach(btn => {
+        btn.onclick = () => {
+          const req = state.spareRequests[Number(btn.dataset.previewReq)];
+          if (req && req.attachment && req.attachment.dataUrl) {
+            openPreviewModal(
+              "Solicitud - " + req.part + " (" + (req.attachment.name || "Adjunto") + ")",
+              req.attachment.dataUrl,
+              Boolean(req.attachment.isPdf),
+              req.attachment.name || "adjunto"
+            );
+          }
+        };
+      });
+
       document.querySelectorAll("[data-attend-req]").forEach(btn => {
         btn.onclick = () => {
           const req = state.spareRequests.find(x => x.id === btn.dataset.attendReq);
@@ -1745,10 +1793,10 @@
       const isReadOnlyPanol = isAdminCoord;
       const editFleetDatesAllowed = canEditFleetDates(currentUser);
 
-      if (activeTab === "admin_coord" && isAdminCoord) {
+      if (activeTab === "admin_coord" && (isAdminCoord || isAdmin)) {
         container.innerHTML =
           '<div class="space-y-4">' +
-            renderSpareRequestsSection("requester") +
+            renderSpareRequestsSection({ showForm: true, showList: true }) +
           '</div>';
         bindSpareRequestEvents();
         return;
@@ -1817,9 +1865,10 @@
             '</div>'
           );
 
+        const showRequestsInPanol = isPanolAlertReceiver(currentUser) || isAdminCoord;
         container.innerHTML =
           '<div class="space-y-4">' +
-            (isPanolAlertReceiver(currentUser) ? renderSpareRequestsSection("receiver") : '') +
+            (showRequestsInPanol ? renderSpareRequestsSection({ showForm: false, showList: true }) : '') +
             '<div class="glass rounded-xl p-4">' + controlsHtml + '</div>' +
             '<div class="glass rounded-xl overflow-x-auto">' +
               '<table class="w-full text-left text-xs">' +
@@ -1890,7 +1939,7 @@
             '</div>' +
           '</div>';
 
-        if (isPanolAlertReceiver(currentUser)) bindSpareRequestEvents();
+        if (showRequestsInPanol) bindSpareRequestEvents();
 
         document.getElementById("filter-panol").onchange = (e) => { selectedPanol = e.target.value; render(); };
         document.getElementById("search-inv").oninput = (e) => { searchTerm = e.target.value; renderTabContent(); };
@@ -2522,7 +2571,7 @@
           '<div class="space-y-4">' +
             '<div class="glass rounded-xl p-4 space-y-3">' +
               '<h2 class="text-sm font-bold text-amber-400">Gestión de Usuarios y Roles (Mantiene trazabilidad histórica)</h2>' +
-              '<p class="text-xs text-slate-400">• <strong>Administración / Coordinación:</strong> solicita repuestos con Excel/Word/PDF (alerta a pañoleros), ve Flota y EPP y cambia su clave, sin modificar stock ni entrar en Usuarios. • <strong>Pañolero:</strong> acceso a todo excepto Usuarios y Config. • <strong>Operador Checklist Vehículos:</strong> solo checklist vehicular.</p>' +
+              '<p class="text-xs text-slate-400">• <strong>Administración / Coordinación:</strong> solicita repuestos con Word/Excel/PDF/Imágenes (alerta a pañoleros), ve Flota y EPP y cambia su clave, sin modificar stock ni entrar en Usuarios. • <strong>Pañolero:</strong> acceso a todo excepto Usuarios y Config. • <strong>Operador Checklist Vehículos:</strong> solo checklist vehicular.</p>' +
               '<form id="form-add-user" class="grid grid-cols-1 sm:grid-cols-5 gap-2">' +
                 '<input id="u-id" type="text" placeholder="Usuario (ej: coord2 / chofer1)" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
                 '<input id="u-name" type="text" placeholder="Nombre completo" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white" required />' +
